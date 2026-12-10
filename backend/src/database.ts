@@ -1,5 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
-import { actors, aed, brigade, hospitals } from './model.js';
+import { actors, aed, brigades, hospitals } from './model.js';
 
 export const DEFAULT_DATABASE_URL = 'postgres://altyn:altyn_demo@127.0.0.1:54329/altyn_minut';
 
@@ -55,6 +55,47 @@ const migrations = [
       actor_id TEXT NOT NULL REFERENCES actors(id),
       action TEXT NOT NULL,
       created_at TEXT NOT NULL
+    );
+  `,
+  `
+    ALTER TABLE cases ADD COLUMN IF NOT EXISTS suspected_arrest BOOLEAN NOT NULL DEFAULT FALSE;
+    CREATE TABLE case_brigades (
+      case_id UUID NOT NULL REFERENCES cases(id),
+      brigade_id TEXT NOT NULL REFERENCES facilities(id),
+      is_primary BOOLEAN NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY(case_id, brigade_id)
+    );
+    INSERT INTO case_brigades (case_id, brigade_id, is_primary, created_at)
+      SELECT id, brigade_id, TRUE, created_at FROM cases WHERE brigade_id IS NOT NULL;
+    ALTER TABLE positions DROP CONSTRAINT IF EXISTS positions_responder_check;
+    ALTER TABLE positions ADD CONSTRAINT positions_responder_check
+      CHECK (responder IN ('ambulance','ambulance2','cpr','aed'));
+    ALTER TABLE audit ALTER COLUMN case_id DROP NOT NULL;
+    ALTER TABLE audit ADD COLUMN IF NOT EXISTS detail JSONB;
+    CREATE TABLE hospital_state (
+      hospital_id TEXT PRIMARY KEY REFERENCES facilities(id),
+      capabilities JSONB NOT NULL,
+      load TEXT NOT NULL CHECK (load IN ('normal','busy','full')),
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE vitals (
+      id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      case_id UUID NOT NULL REFERENCES cases(id),
+      actor_id TEXT NOT NULL REFERENCES actors(id),
+      patient_group TEXT CHECK (patient_group IN ('adult','child','pregnant')),
+      readings JSONB NOT NULL,
+      checklist JSONB,
+      notes TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX vitals_case ON vitals(case_id, id);
+    CREATE TABLE case_history (
+      case_id UUID PRIMARY KEY REFERENCES cases(id),
+      demo_id TEXT NOT NULL,
+      confirmed_by TEXT NOT NULL REFERENCES actors(id),
+      confirmed_at TEXT NOT NULL,
+      shared_entry_ids JSONB NOT NULL DEFAULT '[]'
     );
   `,
 ];
@@ -113,14 +154,21 @@ export class Database {
       for (const actor of actors) {
         await client.query('INSERT INTO actors VALUES ($1, $2) ON CONFLICT DO NOTHING', [actor.id, actor.role]);
       }
+      // Static fixtures are upserted so edits reach existing databases.
       const facilities = [
-        { facility: brigade, kind: 'brigade' },
+        ...brigades.map(facility => ({ facility, kind: 'brigade' })),
         { facility: aed, kind: 'aed' },
-        ...hospitals.map(facility => ({ facility, kind: 'hospital' })),
+        ...hospitals.map(({ id, label, location }) => ({ facility: { id, label, location }, kind: 'hospital' })),
       ];
       for (const { facility, kind } of facilities) {
-        await client.query('INSERT INTO facilities VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+        await client.query(
+          'INSERT INTO facilities VALUES ($1, $2, $3) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, data = excluded.data',
           [facility.id, kind, JSON.stringify(facility)]);
+      }
+      // Runtime capability toggles live in hospital_state and are never overwritten here.
+      for (const hospital of hospitals) {
+        await client.query('INSERT INTO hospital_state VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+          [hospital.id, JSON.stringify(hospital.capabilities), hospital.load, new Date().toISOString()]);
       }
     });
   }

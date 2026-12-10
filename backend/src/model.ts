@@ -17,35 +17,74 @@ export interface NewCase {
   locationConsent: true;
 }
 
-export const crew = { driver: 'driver-1', medic: 'medic-1' } as const;
+export const profiles = ['reanimation', 'cardiology', 'trauma', 'pediatric', 'general'] as const;
+export type Profile = typeof profiles[number];
+export const capabilityList = ['cardiology', 'stroke', 'trauma', 'pediatrics', 'maternity', 'icu', 'general'] as const;
+export type Capability = typeof capabilityList[number];
+export const loads = ['normal', 'busy', 'full'] as const;
+export type Load = typeof loads[number];
+
+export interface Brigade {
+  id: string; label: string; profile: Profile; location: Point;
+  crew: { driver: string; medic: string };
+}
+export interface Hospital {
+  id: string; label: string; capabilities: Capability[]; load: Load; location: Point;
+}
+
+const brigadeFixtures: [Profile, Point][] = [
+  ['reanimation', { lat: 37.931, lng: 58.388 }],
+  ['general', { lat: 37.925, lng: 58.37 }],
+  ['cardiology', { lat: 37.95, lng: 58.41 }],
+  ['trauma', { lat: 37.92, lng: 58.4 }],
+  ['pediatric', { lat: 37.96, lng: 58.38 }],
+];
+export const brigades: Brigade[] = brigadeFixtures.map(([profile, location], index) => ({
+  id: `brigade-${index + 1}`, label: `Demo Brigade ${index + 1}`, profile, location,
+  crew: { driver: `driver-${index + 1}`, medic: `medic-${index + 1}` },
+}));
+export const brigade = brigades[0];
+
+// Crew authorization derives from the brigade -> crew mapping above.
+export function brigadeOfCrew(actor: Actor): string | undefined {
+  if (actor.role !== 'driver' && actor.role !== 'medic') return;
+  const role = actor.role;
+  return brigades.find(item => item.crew[role] === actor.id)?.id;
+}
+
+export const hospitals: Hospital[] = [
+  {
+    id: 'hospital-1', label: 'Demo ICU Hospital', load: 'normal',
+    capabilities: ['icu', 'cardiology', 'stroke', 'general'], location: { lat: 37.945, lng: 58.385 },
+  },
+  {
+    id: 'hospital-2', label: 'Demo General Hospital', load: 'normal',
+    capabilities: ['general', 'trauma', 'pediatrics'], location: { lat: 37.923, lng: 58.402 },
+  },
+  {
+    id: 'hospital-3', label: 'Demo Regional Hospital', load: 'normal',
+    capabilities: ['cardiology', 'maternity', 'pediatrics', 'general'], location: { lat: 37.9, lng: 58.42 },
+  },
+];
+// Explicit mapping from hospital login actors to the facility each one operates.
+export const hospitalActorFacility: Record<string, string> = {
+  'hospital-1': 'hospital-1', 'hospital-2': 'hospital-2', 'hospital-3': 'hospital-3',
+};
 
 export const actors: Actor[] = [
   { id: 'patient-1', role: 'patient' },
   { id: 'patient-2', role: 'patient' },
   { id: 'dispatcher-1', role: 'dispatcher' },
-  { id: crew.driver, role: 'driver' },
-  { id: crew.medic, role: 'medic' },
-  { id: 'hospital-1', role: 'hospital' },
-  { id: 'hospital-2', role: 'hospital' },
+  ...brigades.flatMap(item => [
+    { id: item.crew.driver, role: 'driver' as const },
+    { id: item.crew.medic, role: 'medic' as const },
+  ]),
+  ...Object.keys(hospitalActorFacility).map(id => ({ id, role: 'hospital' as const })),
   ...['volunteer-1', 'volunteer-2', 'volunteer-3', 'volunteer-4'].map(id => ({
     id, role: 'volunteer' as const,
   })),
 ];
 
-export const brigade = {
-  id: 'brigade-1', label: 'Demo Brigade 1', profile: 'reanimation',
-  location: { lat: 37.931, lng: 58.388 },
-};
-export const hospitals = [
-  {
-    id: 'hospital-1', label: 'Demo ICU Hospital', capabilities: ['icu', 'cardiology'],
-    location: { lat: 37.945, lng: 58.385 },
-  },
-  {
-    id: 'hospital-2', label: 'Demo General Hospital', capabilities: ['general', 'trauma'],
-    location: { lat: 37.923, lng: 58.402 },
-  },
-];
 export const aed = {
   id: 'aed-1', label: 'Demo AED', location: { lat: 37.939, lng: 58.393 },
 };

@@ -20,9 +20,9 @@ Her aktörün PIN'i `2026`.
 | `patient` | `patient-1`, `patient-2` |
 | `volunteer` | `volunteer-1`, `volunteer-2`, `volunteer-3`, `volunteer-4` |
 | `dispatcher` | `dispatcher-1` |
-| `driver` | `driver-1` |
-| `medic` | `medic-1` |
-| `hospital` | `hospital-1`, `hospital-2` |
+| `driver` | `driver-1` … `driver-5` (`driver-N` yalnız `brigade-N` ekibine bağlı) |
+| `medic` | `medic-1` … `medic-5` (`medic-N` yalnız `brigade-N` ekibine bağlı) |
+| `hospital` | `hospital-1`, `hospital-2`, `hospital-3` (açık eşleme: aktör → tesis) |
 
 Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 
@@ -47,18 +47,27 @@ Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 | `POST /api/cases` | `{category, priority, volunteerAlert, location: {lat, lng}, locationConsent}` | Hasta kendi vakasını oluşturur |
 | `GET /api/cases/:id` | | Erişilebilir bir vakanın rol görünümü |
 | `POST /api/cases/:id/accept` | Boş | Uygun gönüllü çağrıyı kabul eder |
-| `POST /api/cases/:id/dispatch` | `{brigadeId}` | Dispeçer ekibi atar |
+| `POST /api/cases/:id/dispatch` | `{brigadeId}` | Dispeçer ekibi atar. Çift sevk için ikinci (en çok 2) ekip aynı uçla atanır |
 | `POST /api/cases/:id/location` | `{lat, lng}` | İlişkili katılımcının demo konumunu günceller |
-| `POST /api/cases/:id/pre-alert` | `{hospitalId}` | Atanan sağlık personeli bir hastaneye ön bildirim gönderir |
+| `POST /api/cases/:id/pre-alert` | `{hospitalId}` | Atanan sağlık personeli bir hastaneye ön bildirim gönderir. `pre_alerted` veya `ready` iken başka hastaneye yönlendirir, durum yeni hastane için `pre_alerted` olur, eski hastane vakayı görmez |
 | `POST /api/cases/:id/ready` | Boş | Bildirimi alan hastane hazır olduğunu bildirir |
 | `POST /api/cases/:id/close` | Boş | Dispeçer hazır vaka akışını kapatır |
+| `GET /api/cases/:id/recommendation` | | Yalnız dispeçer. Boş ekipler için en iyi 3 öneri, gerekçe ve çift sevk önerisi (tahmin) |
+| `GET /api/cases/:id/hospital-recommendation` | | Dispeçer ve atanan sağlık personeli. En yakın uygun hastane ve ikinci seçenek |
+| `POST /api/cases/:id/vitals` | `{respiratoryRate?, spo2?, oxygen?, systolicBp?, pulse?, consciousness?, temperature?, patientGroup?, checklist?, notes?}` | Atanan (birincil ekip) sağlık personeli. Kısmi gönderim serbest, en az bir alan gerekir |
+| `POST /api/cases/:id/priority` | `{priority, reason}` | Dispeçer önceliği değiştirir. `reason` 1–280 karakter zorunlu, denetim kaydına yazılır |
+| `POST /api/cases/:id/history/search` | `{firstName, lastName}` | Atanan sağlık personeli. Yalnız demo kimlikli adaylar döner, tıbbi veri yok |
+| `POST /api/cases/:id/history/confirm` | `{demoId, consent:true}` | Geçmiş girdilerini açar (kaynak ve tarihle), onam denetime yazılır |
+| `POST /api/cases/:id/history/share` | `{entryIds}` | Seçilen girdileri ön bildirime ekler, hastane yalnız bunları görür. Boş liste paylaşımı kaldırır |
+| `POST /api/cases/:id/family-notification` | `{consent:true}` | Hazır SMS metni (yalnız hastane adı, tıbbi ayrıntı yok), denetime yazılır |
+| `POST /api/hospitals/me/capabilities` | `{capabilities?: {cardiology: bool, …}, load?}` | Hastane aktörü kendi tesisinin yetkinlik ve yoğunluk durumunu günceller, veritabanında saklanır |
 | `/api/events` | WebSocket | İlk mesajda demo oturumu doğrulanır |
 
 ## Vaka komutları
 
-Vaka aşamaları `open → dispatched → pre_alerted → ready → closed`. İlk gönüllü CPR, ikinci AED görevini alır. Farklı iki gönüllü hesabını kullanın. Gönüllü kabulü çağrının aşamasını değiştirmez. Demodaki ekip `brigade-1`, ICU yetkinliğine sahip hastane `hospital-1`.
+Vaka aşamaları `open → dispatched → pre_alerted → ready → closed`. İlk gönüllü CPR, ikinci AED görevini alır. Farklı iki gönüllü hesabını kullanın. Gönüllü kabulü çağrının aşamasını değiştirmez. Demoda beş ekip vardır (`brigade-1` reanimation, `brigade-2` general, `brigade-3` cardiology, `brigade-4` trauma, `brigade-5` pediatric). ICU yetkinliğine sahip hastane `hospital-1`.
 
-Kabul için çağrı gönüllülere açık olmalı, gönüllünün başka aktif görevi olmamalı ve pozisyonlardan biri boş olmalıdır. Kabulü tekrarlayan aynı gönüllü kendi mevcut görev görünümünü alır. Ekip yalnız açık vakaya atanır ve bir aktif vaka taşıyabilir. Sağlık personeli atama sonrasında ön bildirim gönderir. Sadece bildirimin gönderildiği hastane hazır komutunu verebilir. Dispeçer hazır durumundaki vakayı kapatabilir.
+Kabul için çağrı gönüllülere açık olmalı, gönüllünün başka aktif görevi olmamalı ve pozisyonlardan biri boş olmalıdır. Kabulü tekrarlayan aynı gönüllü kendi mevcut görev görünümünü alır. Ekip açık veya atanmış vakaya atanır ve bir aktif vaka taşıyabilir. Vaka başına en çok iki ekip atanır (çift sevk). İlk ekip birincil ekiptir (`brigadeId`), ikincisinin ambulans işaretçisi `ambulance2` olur. Klinik yazma işlemlerini yalnız birincil ekibin sağlık personeli yapar. Sağlık personeli atama sonrasında ön bildirim gönderir. Sadece bildirimin gönderildiği hastane hazır komutunu verebilir. Dispeçer hazır durumundaki vakayı kapatabilir.
 
 Çağrı oluştururken özgün bir `Idempotency-Key` gönderin. Anahtar 1–128 karakterden oluşur. Harf, rakam ve `._:-` karakterleri kullanılabilir. Yeni çağrı `201`, aynı anahtar ve gövdeyle tekrarlanan çağrı `200` döndürür. Ağ hatasından sonra aynı çağrıyı yeniden göndermek gerekirse aynı anahtar ve gövdeyi kullanın. Yeni bir vaka oluşturmak için yeni anahtar üretin. `locationConsent` ancak açık onaydan sonra `true` gönderilir. Aşağıdaki gövde sahne örneğidir.
 
@@ -80,15 +89,32 @@ Vaka listesi `{"cases":[]}` zarfını kullanır. Detay ve başarılı komutlar d
 | --- | --- |
 | `category` | Hasta, gönüllü, dispeçer, sağlık personeli, hastane |
 | `volunteerAlert` | Hasta, dispeçer, sağlık personeli |
-| `brigadeId` | Ekip atandığında dispeçer, sürücü ve sağlık personeli |
+| `brigadeId` | Ekip atandığında dispeçer, sürücü (kendi ekibi) ve sağlık personeli (birincil ekip) |
+| `brigadeIds` | Dispeçer ve sağlık personeli. Atanan ekipler, birincil ilk sırada |
+| `suspectedArrest` | Dispeçer, sağlık personeli, hastane. Sütun `cases.suspected_arrest` |
+| `vitals` | Yalnız dispeçer, atanan sağlık personeli ve ön bildirim alan hastane. `{current, patientGroup, updatedAt, news2, history}`. Sürücü, gönüllü ve hasta asla görmez |
+| `priorityReviewSuggested` | Dispeçer. NEWS2 yüksek ve öncelik P1 değilse `true` |
+| `callCard` | Yalnız sağlık personeli. `{checklist, notes}` |
+| `readiness` | Dispeçer, sağlık personeli, hastane. `ecg`, `shock_room`, `trauma_bay`, `pediatric_resus`, `maternity` |
+| `hospitalEtaMinutes` | `{minutes, estimate:true}` ambulanstan hastaneye tahmini süre. Hastane vaka konumunu görmez |
+| `history` | Sağlık personeli onaylanan kaydı, hastane yalnız paylaşılan girdileri alır. `label` her zaman `Fictional demo data` |
 | `hospitalId` | Ön bildirim gönderildiğinde dispeçer, sağlık personeli ve ilgili hastane |
 | `location` | Vaka kapanana kadar hasta, gönüllü, dispeçer, sürücü ve sağlık personeli |
-| `responders` | Vaka kapanana kadar hasta, dispeçer ve sağlık personeli bütün aktif işaretçileri, sürücü yalnız ambulans işaretçisini alır. Her işaretçi `{responder, lat, lng}` içerir. İşaretçi türleri `ambulance`, `cpr`, `aed`. |
+| `responders` | Vaka kapanana kadar hasta, dispeçer ve sağlık personeli bütün aktif işaretçileri, sürücü yalnız ambulans işaretçisini alır. Her işaretçi `{responder, lat, lng}` içerir. İşaretçi türleri `ambulance`, `ambulance2` (ikinci ekip), `cpr`, `aed`. |
 | `volunteer` | Gönüllü için `{state:"invited"}` veya `{state:"assigned",assignment:"cpr"\|"aed"}`. AED görevinde ek olarak `aedId` bulunur. |
 
 `category` değerleri `heart`, `trauma`, `child`, `pregnancy`, `other`. `priority` değerleri `P1`, `P2`, `P3`. Hasta kendi vakalarını, ekip atandığı vakaları ve hastane kendisine bildirilen vakaları alır. Gönüllü davet için uygun olduğu vakaları ve kendi görevlerini alır. Dispeçer bütün demo vakalarını görür.
 
-`GET /api/roster`, `brigades`, `hospitals` ve `aeds` dizilerini döndürür. Dispeçere üç kaynak türü de açıktır. Sağlık personeli hastaneleri ve gönüllü AED noktalarını alır. Role kapalı diziler boştur. Her kaynakta `id`, `label` ve `location` bulunur. Ekipte ayrıca `profile`, hastanede `capabilities` vardır.
+`GET /api/roster`, `brigades`, `hospitals` ve `aeds` dizilerini döndürür. Dispeçere üç kaynak türü de açıktır. Sağlık personeli hastaneleri ve gönüllü AED noktalarını alır. Role kapalı diziler boştur. Her kaynakta `id`, `label` ve `location` bulunur. Ekipte ayrıca `profile` (`reanimation`, `cardiology`, `trauma`, `pediatric`, `general`), `crew` ve dispeçer için `availability` (`free`/`busy`), hastanede `capabilities` (`cardiology`, `stroke`, `trauma`, `pediatrics`, `maternity`, `icu`, `general`) ve `load` (`normal`/`busy`/`full`) vardır. Hastane aktörü yalnız kendi tesisini alır.
+
+## Klinik ve sevk kuralları
+
+- **Ekip önerisi:** gerekli profil `suspectedArrest` → reanimation, heart → cardiology, trauma → trauma, child → pediatric, diğer → general. Tahmini süre = kuş uçuşu × 1,35, P1 için 45 km/s, diğerleri için 35 km/s (her zaman `estimate`). Puan = süre + uyumsuzluk cezası (tam eşleşme 0, uzmanlık gereken vakada general 4, diğer 8). Yalnız boş ekipler, en iyi 3. P1 vakada doğru profildeki ekip en yakın ekipten 5 dakikadan fazla yavaşsa `dualDispatch.suggested=true`. Sistem kendi başına atama yapmaz.
+- **Hastane önerisi:** gerekli yetkinlik arrest → icu, heart → cardiology, trauma → trauma, child → pediatrics, pregnancy → maternity, diğer → general. Yetkinliği olmayan veya `full` hastane atlanır, `busy` +5 dk ekler. `recommended` ve `runnerUp` döner, ikisi de `null` olabilir.
+- **NEWS2:** RCP standardı, SpO2 ölçek 1. Risk: toplam 0–4 `low` (tek parametre 3 ise `low-medium`), 5–6 `medium`, 7+ `high`. Hiç parametre yoksa `risk:null`. `patientGroup` verilmezse kategoriden türetilir (child → child, pregnancy → pregnant). Çocuk ve gebelikte `news2 = {applicable:false, notApplicable:true, reason}`. Aralıklar: `respiratoryRate` 0–80, `spo2` 50–100, `systolicBp` 30–300, `pulse` 20–300, `temperature` 25–45, `consciousness` A/C/V/P/U, `oxygen` boolean. `checklist` en çok 20 madde (boolean), `notes` en çok 1000 karakter. Her gönderim zaman damgalı geçmişe eklenir, `current` alan alan en son değerlerdir.
+- **Demo hastane geçmişi (kurgusal veri):** `search` sonucu `result: none|single|several`. Birden çok eşleşmede `candidates` boş döner ve sağlık personeli hasta demo kimliğini sorup `confirm` çağırır (örnek: `DEMO-001` Mergen Demoýew, 12 Ekim 2026, Demo Hospital A, cardiology, planlı kontrol; `Selbi Meredowa` iki kayıtla çoklu eşleşme dalını verir). Ad aramasında aksan duyarsızdır. Bu adım diğer akışları engellemez.
+- **Aile bildirimi:** önce ön bildirim ile hastane seçilmiş olmalıdır. Tarayıcı SMS göndermez, hazır metin açılır.
+- Her yazma işlemi `audit` tablosuna yazılır. `detail` (JSONB) öncelik gerekçesi, onam ve hedef hastane gibi ayrıntıları taşır. Hastane yetkinlik değişikliklerinde `case_id` boştur.
 
 ## Canlı WebSocket akışı
 

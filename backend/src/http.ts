@@ -1,14 +1,18 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { Cases, type CaseView } from './cases.js';
+import { Cases, type CapabilityInput, type VitalsInput } from './cases.js';
+import { consciousnessLevels, type PatientGroup, type Vitals } from './news2.js';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Database } from './database.js';
-import { ApiError, categories, notFound, priorities, type Actor, type NewCase, type Point } from './model.js';
+import {
+  ApiError, capabilityList, categories, loads, notFound, priorities, type Actor, type Capability, type NewCase,
+  type Point,
+} from './model.js';
 
 const MAX_BODY_BYTES = 8 * 1024;
 const TOKEN_LIFETIME = 12 * 60 * 60 * 1000;
 const DEMO_PIN = '2026';
-const CASE_PATH = /^\/api\/cases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/(accept|dispatch|location|pre-alert|ready|close))?$/;
+const CASE_PATH = /^\/api\/cases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/(accept|dispatch|location|pre-alert|ready|close|recommendation|hospital-recommendation|vitals|priority|history\/search|history\/confirm|history\/share|family-notification))?$/;
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
@@ -115,6 +119,90 @@ function input(data: JsonObject): NewCase {
 function requiredString(data: JsonObject, key: string): string {
   const value = data[key];
   if (typeof value !== 'string' || value.length === 0 || value.length > 128) invalid(`Expected ${key}.`);
+  return value;
+}
+
+function ranged(data: JsonObject, key: string, min: number, max: number): number | undefined {
+  const value = data[key];
+  if (value === undefined) return;
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) {
+    invalid(`${key} must be a number between ${min} and ${max}.`);
+  }
+  return value;
+}
+
+function vitalsInput(data: JsonObject): VitalsInput {
+  fields(data, ['respiratoryRate', 'spo2', 'oxygen', 'systolicBp', 'pulse', 'consciousness', 'temperature',
+    'patientGroup', 'checklist', 'notes']);
+  const vitals: Vitals = {};
+  const set = <K extends keyof Vitals>(key: K, value: Vitals[K] | undefined) => {
+    if (value !== undefined) vitals[key] = value;
+  };
+  set('respiratoryRate', ranged(data, 'respiratoryRate', 0, 80));
+  set('spo2', ranged(data, 'spo2', 50, 100));
+  set('systolicBp', ranged(data, 'systolicBp', 30, 300));
+  set('pulse', ranged(data, 'pulse', 20, 300));
+  set('temperature', ranged(data, 'temperature', 25, 45));
+  if (data.oxygen !== undefined) {
+    if (typeof data.oxygen !== 'boolean') invalid('oxygen must be a boolean.');
+    vitals.oxygen = data.oxygen;
+  }
+  if (data.consciousness !== undefined) {
+    const level = consciousnessLevels.find(item => item === data.consciousness);
+    if (!level) invalid('consciousness must be one of A, C, V, P, U.');
+    vitals.consciousness = level;
+  }
+  const result: VitalsInput = { vitals };
+  if (data.patientGroup !== undefined) {
+    const group = (['adult', 'child', 'pregnant'] as const).find(item => item === data.patientGroup);
+    if (!group) invalid('patientGroup must be adult, child or pregnant.');
+    result.patientGroup = group satisfies PatientGroup;
+  }
+  if (data.checklist !== undefined) {
+    const list = object(data.checklist);
+    const entries = Object.entries(list);
+    if (entries.length > 20 || entries.some(([key, value]) => key.length === 0 || key.length > 60 || typeof value !== 'boolean')) {
+      invalid('checklist must map up to 20 short item names to booleans.');
+    }
+    result.checklist = list as Record<string, boolean>;
+  }
+  if (data.notes !== undefined) {
+    if (typeof data.notes !== 'string' || data.notes.length > 1000) invalid('notes must be text up to 1000 characters.');
+    result.notes = data.notes;
+  }
+  if (Object.keys(vitals).length === 0 && !result.patientGroup && !result.checklist && result.notes === undefined) {
+    invalid('Provide at least one vital sign, patientGroup, checklist or notes.');
+  }
+  return result;
+}
+
+function capabilityInput(data: JsonObject): CapabilityInput {
+  fields(data, ['capabilities', 'load']);
+  const result: CapabilityInput = {};
+  if (data.capabilities !== undefined) {
+    const map = object(data.capabilities);
+    const entries = Object.entries(map);
+    if (entries.some(([key, value]) => !capabilityList.includes(key as Capability) || typeof value !== 'boolean')) {
+      invalid(`capabilities must map ${capabilityList.join(', ')} to booleans.`);
+    }
+    result.capabilities = map as Partial<Record<Capability, boolean>>;
+  }
+  if (data.load !== undefined) {
+    const load = loads.find(item => item === data.load);
+    if (!load) invalid('load must be normal, busy or full.');
+    result.load = load;
+  }
+  if (result.capabilities === undefined && result.load === undefined) invalid('Provide capabilities or load.');
+  return result;
+}
+
+function consent(data: JsonObject) {
+  if (data.consent !== true) invalid('Consent is required.');
+}
+
+function personName(data: JsonObject, key: string): string {
+  const value = requiredString(data, key);
+  if (value.length > 64) invalid(`Expected ${key}.`);
   return value;
 }
 
@@ -286,6 +374,13 @@ export async function createApp(options: { databaseUrl: string; origins?: string
       }
       notFound();
     }
+    if (method === 'POST' && pathname === '/api/hospitals/me/capabilities') {
+      const data = capabilityInput(await body(request));
+      sessionFor(request);
+      send(response, 200, await write(cases => cases.setCapabilities(actor, data)));
+      void publishAll();
+      return;
+    }
     const match = pathname.match(CASE_PATH);
     if (!match) notFound();
     const [, id, action] = match;
@@ -293,10 +388,18 @@ export async function createApp(options: { databaseUrl: string; origins?: string
       send(response, 200, await read(cases => cases.get(actor, id)));
       return;
     }
-    if (method !== 'POST' || !action) notFound();
+    if (method === 'GET' && action === 'recommendation') {
+      send(response, 200, await read(cases => cases.recommendation(actor, id)));
+      return;
+    }
+    if (method === 'GET' && action === 'hospital-recommendation') {
+      send(response, 200, await read(cases => cases.hospitalRecommendation(actor, id)));
+      return;
+    }
+    if (method !== 'POST' || !action || action.endsWith('recommendation')) notFound();
     const data = await body(request);
     sessionFor(request);
-    const result = await write((cases): Promise<CaseView> => {
+    const result = await write((cases): Promise<unknown> => {
       switch (action) {
         case 'accept':
           fields(data, []);
@@ -315,6 +418,35 @@ export async function createApp(options: { databaseUrl: string; origins?: string
         case 'close':
           fields(data, []);
           return cases.close(actor, id);
+        case 'vitals':
+          return cases.addVitals(actor, id, vitalsInput(data));
+        case 'priority': {
+          fields(data, ['priority', 'reason']);
+          const priority = priorities.find(item => item === data.priority);
+          const reason = typeof data.reason === 'string' ? data.reason.trim() : '';
+          if (!priority) invalid('Choose a supported priority.');
+          if (reason.length === 0 || reason.length > 280) invalid('A reason of 1 to 280 characters is required.');
+          return cases.setPriority(actor, id, priority, reason);
+        }
+        case 'history/search':
+          fields(data, ['firstName', 'lastName']);
+          return cases.searchHistory(actor, id, personName(data, 'firstName'), personName(data, 'lastName'));
+        case 'history/confirm':
+          fields(data, ['demoId', 'consent']);
+          consent(data);
+          return cases.confirmHistory(actor, id, personName(data, 'demoId'));
+        case 'history/share': {
+          fields(data, ['entryIds']);
+          const ids = data.entryIds;
+          if (!Array.isArray(ids) || ids.length > 20 || ids.some(item => typeof item !== 'string' || item.length > 64)) {
+            invalid('entryIds must be a list of up to 20 entry ids.');
+          }
+          return cases.shareHistory(actor, id, ids as string[]);
+        }
+        case 'family-notification':
+          fields(data, ['consent']);
+          consent(data);
+          return cases.familyNotification(actor, id);
         default:
           return notFound();
       }

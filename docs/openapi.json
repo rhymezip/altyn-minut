@@ -355,7 +355,7 @@
     "/api/cases/{id}/dispatch": {
       "post": {
         "operationId": "dispatchCase",
-        "summary": "Dispeçer açık vakaya ekip atar",
+        "summary": "Dispeçer ekibi atar. Çift sevk için ikinci ekip (en çok 2) aynı uçla atanır.",
         "responses": {
           "200": {
             "description": "İşlem sonrasında vakanın aktör görünümü.",
@@ -488,7 +488,7 @@
     "/api/cases/{id}/pre-alert": {
       "post": {
         "operationId": "preAlertCase",
-        "summary": "Atanan sağlık personeli hastaneye ön bildirim gönderir",
+        "summary": "Atanan sağlık personeli hastaneye ön bildirim gönderir. pre_alerted/ready durumunda başka hastaneye yönlendirir.",
         "responses": {
           "200": {
             "description": "İşlem sonrasında vakanın aktör görünümü.",
@@ -682,6 +682,552 @@
           }
         }
       ]
+    },
+    "/api/cases/{id}/recommendation": {
+      "get": {
+        "operationId": "recommendBrigade",
+        "summary": "Dispeçer için ekip önerisi (en iyi 3, tahmin)",
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrigadeRecommendation"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/hospital-recommendation": {
+      "get": {
+        "operationId": "recommendHospital",
+        "summary": "Dispeçer ve atanan sağlık personeli için hastane önerisi",
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HospitalRecommendation"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/vitals": {
+      "post": {
+        "operationId": "addVitals",
+        "summary": "Atanan sağlık personeli yaşam bulgularını ve çağrı kartını gönderir",
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VitalsInput"
+              },
+              "example": {
+                "respiratoryRate": 26,
+                "spo2": 90,
+                "oxygen": true
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/priority": {
+      "post": {
+        "operationId": "overridePriority",
+        "summary": "Dispeçer önceliği gerekçeyle değiştirir",
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriorityOverride"
+              },
+              "example": {
+                "priority": "P1",
+                "reason": "NEWS2 high on arrival"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/history/search": {
+      "post": {
+        "operationId": "searchHistory",
+        "summary": "Atanan sağlık personeli kurgusal demo kaydını ada göre arar",
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistorySearchResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistorySearch"
+              },
+              "example": {
+                "firstName": "Mergen",
+                "lastName": "Demoýew"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/history/confirm": {
+      "post": {
+        "operationId": "confirmHistory",
+        "summary": "Demo kimliği ve onamla geçmişi açar",
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoryView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryConfirm"
+              },
+              "example": {
+                "demoId": "DEMO-001",
+                "consent": true
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/history/share": {
+      "post": {
+        "operationId": "shareHistory",
+        "summary": "Seçilen girdileri ön bildirime ekler",
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HistoryShare"
+              },
+              "example": {
+                "entryIds": [
+                  "DEMO-001/1"
+                ]
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/family-notification": {
+      "post": {
+        "operationId": "notifyFamily",
+        "summary": "Onamla hazır SMS metni üretir (yalnız hastane adı)",
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FamilyNotification"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FamilyConsent"
+              },
+              "example": {
+                "consent": true
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/hospitals/me/capabilities": {
+      "post": {
+        "operationId": "setHospitalCapabilities",
+        "summary": "Hastane aktörü yetkinlik ve yoğunluk durumunu günceller",
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hospital"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CapabilityInput"
+              },
+              "example": {
+                "capabilities": {
+                  "cardiology": false
+                },
+                "load": "busy"
+              }
+            }
+          }
+        }
+      }
     }
   },
   "x-websocket": {
@@ -905,7 +1451,11 @@
           "id": {
             "type": "string",
             "enum": [
-              "brigade-1"
+              "brigade-1",
+              "brigade-2",
+              "brigade-3",
+              "brigade-4",
+              "brigade-5"
             ]
           },
           "label": {
@@ -914,11 +1464,34 @@
           "profile": {
             "type": "string",
             "enum": [
-              "reanimation"
+              "reanimation",
+              "cardiology",
+              "trauma",
+              "pediatric",
+              "general"
             ]
           },
           "location": {
             "$ref": "#/components/schemas/Point"
+          },
+          "crew": {
+            "type": "object",
+            "properties": {
+              "driver": {
+                "type": "string"
+              },
+              "medic": {
+                "type": "string"
+              }
+            }
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "free",
+              "busy"
+            ],
+            "description": "Yalnız dispeçer rosterinde bulunur."
           }
         },
         "required": [
@@ -936,7 +1509,8 @@
             "type": "string",
             "enum": [
               "hospital-1",
-              "hospital-2"
+              "hospital-2",
+              "hospital-3"
             ]
           },
           "label": {
@@ -947,22 +1521,34 @@
             "items": {
               "type": "string",
               "enum": [
-                "icu",
                 "cardiology",
-                "general",
-                "trauma"
+                "stroke",
+                "trauma",
+                "pediatrics",
+                "maternity",
+                "icu",
+                "general"
               ]
             }
           },
           "location": {
             "$ref": "#/components/schemas/Point"
+          },
+          "load": {
+            "type": "string",
+            "enum": [
+              "normal",
+              "busy",
+              "full"
+            ]
           }
         },
         "required": [
           "id",
           "label",
           "capabilities",
-          "location"
+          "location",
+          "load"
         ]
       },
       "Aed": {
@@ -1085,6 +1671,7 @@
             "type": "string",
             "enum": [
               "ambulance",
+              "ambulance2",
               "cpr",
               "aed"
             ]
@@ -1212,18 +1799,92 @@
           "brigadeId": {
             "type": "string",
             "enum": [
-              "brigade-1"
+              "brigade-1",
+              "brigade-2",
+              "brigade-3",
+              "brigade-4",
+              "brigade-5"
             ]
           },
           "hospitalId": {
             "type": "string",
             "enum": [
               "hospital-1",
-              "hospital-2"
+              "hospital-2",
+              "hospital-3"
             ]
           },
           "volunteer": {
             "$ref": "#/components/schemas/VolunteerAssignment"
+          },
+          "suspectedArrest": {
+            "type": "boolean"
+          },
+          "brigadeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "brigade-1",
+                "brigade-2",
+                "brigade-3",
+                "brigade-4",
+                "brigade-5"
+              ]
+            },
+            "description": "Birincil ekip ilk sırada. Dispeçer ve sağlık personeli."
+          },
+          "hospitalEtaMinutes": {
+            "type": "object",
+            "properties": {
+              "minutes": {
+                "type": "integer"
+              },
+              "estimate": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            }
+          },
+          "readiness": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ecg",
+                "shock_room",
+                "trauma_bay",
+                "pediatric_resus",
+                "maternity"
+              ]
+            }
+          },
+          "vitals": {
+            "$ref": "#/components/schemas/VitalsView"
+          },
+          "priorityReviewSuggested": {
+            "type": "boolean",
+            "description": "Yalnız dispeçer. NEWS2 yüksek ve öncelik P1 değil."
+          },
+          "callCard": {
+            "type": "object",
+            "description": "Yalnız sağlık personeli.",
+            "properties": {
+              "checklist": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              },
+              "notes": {
+                "type": "string"
+              }
+            }
+          },
+          "history": {
+            "$ref": "#/components/schemas/HistoryView"
           }
         },
         "required": [
@@ -1274,6 +1935,631 @@
         "required": [
           "error"
         ]
+      },
+      "Capability": {
+        "type": "string",
+        "enum": [
+          "cardiology",
+          "stroke",
+          "trauma",
+          "pediatrics",
+          "maternity",
+          "icu",
+          "general"
+        ]
+      },
+      "Load": {
+        "type": "string",
+        "enum": [
+          "normal",
+          "busy",
+          "full"
+        ]
+      },
+      "PatientGroup": {
+        "type": "string",
+        "enum": [
+          "adult",
+          "child",
+          "pregnant"
+        ]
+      },
+      "VitalsInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Kısmi gönderim serbest, ama en az bir alan gerekir. Önceki girişlerle birleştirilir.",
+        "properties": {
+          "respiratoryRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 80
+          },
+          "spo2": {
+            "type": "number",
+            "minimum": 50,
+            "maximum": 100
+          },
+          "oxygen": {
+            "type": "boolean"
+          },
+          "systolicBp": {
+            "type": "number",
+            "minimum": 30,
+            "maximum": 300
+          },
+          "pulse": {
+            "type": "number",
+            "minimum": 20,
+            "maximum": 300
+          },
+          "consciousness": {
+            "type": "string",
+            "enum": [
+              "A",
+              "C",
+              "V",
+              "P",
+              "U"
+            ]
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 25,
+            "maximum": 45
+          },
+          "patientGroup": {
+            "$ref": "#/components/schemas/PatientGroup"
+          },
+          "checklist": {
+            "type": "object",
+            "maxProperties": 20,
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "Vitals": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "respiratoryRate": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 80
+          },
+          "spo2": {
+            "type": "number",
+            "minimum": 50,
+            "maximum": 100
+          },
+          "oxygen": {
+            "type": "boolean"
+          },
+          "systolicBp": {
+            "type": "number",
+            "minimum": 30,
+            "maximum": 300
+          },
+          "pulse": {
+            "type": "number",
+            "minimum": 20,
+            "maximum": 300
+          },
+          "consciousness": {
+            "type": "string",
+            "enum": [
+              "A",
+              "C",
+              "V",
+              "P",
+              "U"
+            ]
+          },
+          "temperature": {
+            "type": "number",
+            "minimum": 25,
+            "maximum": 45
+          }
+        }
+      },
+      "News2": {
+        "type": "object",
+        "description": "RCP NEWS2, SpO2 ölçek 1. Çocuk ve gebelikte applicable=false ve notApplicable=true.",
+        "properties": {
+          "applicable": {
+            "type": "boolean"
+          },
+          "notApplicable": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "scale": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "total": {
+            "type": "integer"
+          },
+          "risk": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "low",
+              "low-medium",
+              "medium",
+              "high",
+              null
+            ]
+          },
+          "scores": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "missing": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "applicable",
+          "notApplicable"
+        ]
+      },
+      "VitalsView": {
+        "type": "object",
+        "description": "Yalnız dispeçer, atanan sağlık personeli ve ön bildirim alan hastane görür. Sürücü, gönüllü ve hasta görmez.",
+        "properties": {
+          "current": {
+            "$ref": "#/components/schemas/Vitals"
+          },
+          "patientGroup": {
+            "$ref": "#/components/schemas/PatientGroup"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "news2": {
+            "$ref": "#/components/schemas/News2"
+          },
+          "history": {
+            "type": "array",
+            "items": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/Vitals"
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "at": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "required": [
+          "current",
+          "patientGroup",
+          "updatedAt",
+          "news2",
+          "history"
+        ]
+      },
+      "DemoEntry": {
+        "type": "object",
+        "description": "Kurgusal demo kaydı girdisi (Fictional demo data).",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "DEMO-001/1"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "visit",
+              "allergy",
+              "chronic"
+            ]
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "source": {
+            "type": "string"
+          },
+          "department": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "date",
+          "source"
+        ]
+      },
+      "HistoryView": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "Fictional demo data"
+            ]
+          },
+          "demoId": {
+            "type": "string"
+          },
+          "firstName": {
+            "type": "string"
+          },
+          "lastName": {
+            "type": "string"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DemoEntry"
+            }
+          },
+          "sharedEntryIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "label",
+          "entries"
+        ]
+      },
+      "BrigadeOption": {
+        "type": "object",
+        "properties": {
+          "brigadeId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "reanimation",
+              "cardiology",
+              "trauma",
+              "pediatric",
+              "general"
+            ]
+          },
+          "etaMinutes": {
+            "type": "integer",
+            "description": "Tahmin"
+          },
+          "penaltyMinutes": {
+            "type": "integer",
+            "enum": [
+              0,
+              4,
+              8
+            ]
+          },
+          "score": {
+            "type": "number"
+          },
+          "profileMatch": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "example": "brigade-3 Cardiology — 6 min, profile matches"
+          }
+        }
+      },
+      "BrigadeRecommendation": {
+        "type": "object",
+        "properties": {
+          "estimate": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "neededProfile": {
+            "type": "string",
+            "enum": [
+              "reanimation",
+              "cardiology",
+              "trauma",
+              "pediatric",
+              "general"
+            ]
+          },
+          "options": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "$ref": "#/components/schemas/BrigadeOption"
+            }
+          },
+          "dualDispatch": {
+            "type": "object",
+            "properties": {
+              "suggested": {
+                "type": "boolean"
+              },
+              "brigadeIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "reason": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "HospitalOption": {
+        "type": "object",
+        "properties": {
+          "hospitalId": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "etaMinutes": {
+            "type": "integer"
+          },
+          "load": {
+            "$ref": "#/components/schemas/Load"
+          },
+          "score": {
+            "type": "number"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "HospitalRecommendation": {
+        "type": "object",
+        "properties": {
+          "estimate": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "neededCapability": {
+            "$ref": "#/components/schemas/Capability"
+          },
+          "recommended": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HospitalOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "runnerUp": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HospitalOption"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "CapabilityInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "capabilities": {
+            "type": "object",
+            "description": "Yalnız gönderilen yetkinlikler değişir.",
+            "propertyNames": {
+              "enum": [
+                "cardiology",
+                "stroke",
+                "trauma",
+                "pediatrics",
+                "maternity",
+                "icu",
+                "general"
+              ]
+            },
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          },
+          "load": {
+            "$ref": "#/components/schemas/Load"
+          }
+        }
+      },
+      "PriorityOverride": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "priority",
+          "reason"
+        ],
+        "properties": {
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 280
+          }
+        }
+      },
+      "HistorySearch": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "firstName",
+          "lastName"
+        ],
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "lastName": {
+            "type": "string",
+            "maxLength": 64
+          }
+        }
+      },
+      "HistorySearchResult": {
+        "type": "object",
+        "description": "Sonuçta tıbbi veri yoktur. Birden çok eşleşmede aday listesi boş döner ve demo kimliği istenir.",
+        "properties": {
+          "label": {
+            "type": "string",
+            "enum": [
+              "Fictional demo data"
+            ]
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "none",
+              "single",
+              "several"
+            ]
+          },
+          "matchCount": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "candidates": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "demoId": {
+                  "type": "string"
+                },
+                "firstName": {
+                  "type": "string"
+                },
+                "lastName": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "HistoryConfirm": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "demoId",
+          "consent"
+        ],
+        "properties": {
+          "demoId": {
+            "type": "string",
+            "example": "DEMO-001"
+          },
+          "consent": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "HistoryShare": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "entryIds"
+        ],
+        "properties": {
+          "entryIds": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "FamilyConsent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "consent"
+        ],
+        "properties": {
+          "consent": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        }
+      },
+      "FamilyNotification": {
+        "type": "object",
+        "properties": {
+          "hospitalName": {
+            "type": "string"
+          },
+          "smsText": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
       }
     },
     "responses": {

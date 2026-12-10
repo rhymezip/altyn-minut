@@ -224,6 +224,7 @@ export const ru: Dictionary = {
   'error.aed_not_picked': 'Сначала сообщите aed_picked (АНД взят), затем aed_arrived.',
   'error.crew_status_order': 'Статус бригады меняется только вперёд: с {current} нельзя вернуться на {next}.',
   'error.cancel_reason': 'Нужна причина отмены длиной от 1 до 280 символов.',
+
   // Map layers, routes and honesty labels (rules 6.6 and 8.4)
   'marker.ambulance': 'Скорая помощь',
   'marker.ambulance2': 'Вторая скорая',

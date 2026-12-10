@@ -6,6 +6,7 @@ import { Client } from 'pg';
 import { DEFAULT_DATABASE_URL } from '../dist/database.js';
 import { haversineKm } from '../dist/geo.js';
 import { createApp } from '../dist/http.js';
+import { dictionaries } from '../dist/i18n/index.js';
 import { brigades, STAGE_LOCATION } from '../dist/model.js';
 import { suggestPrepositioning } from '../dist/prepositioning.js';
 import { etaMinutes } from '../dist/recommend.js';
@@ -245,4 +246,18 @@ test('[low] simulator never posts aed_arrived without aed_picked, even for a run
     volunteers: [{ actorId: 'volunteer-2', role: 'aed', position: { lat: 37.939, lng: 58.396 }, events: [] }], seconds: 3600,
   });
   assert.deepEqual(tick.volunteerStatuses.map(item => item.status), ['en_route', 'aed_picked', 'aed_arrived']);
+});
+
+test('[i18n] Turkmen dictionary: one term per concept and no English words leaking into texts', () => {
+  const tk = dictionaries.tk;
+  const all = Object.values(tk).join('\n');
+  assert.ok(!/kömekçi|meýletin(?!çi)/.test(all), 'volunteer = "meýletinçi" everywhere');
+  assert.ok(!/tevek/i.test(all), 'maternity = "dogluş bölümi"');
+  assert.ok(!/defibril/i.test(all), 'defibrillator = "AED" everywhere');
+  assert.ok(!/reanim|ambulans brigada/i.test(all), 'reanimation = "janlandyryş", brigade = "brigada"');
+  // Field names, codes and units are allowed; plain English words are not.
+  const english = /\b(the|and|volunteer|hospital|brigade|ambulance|patient|required|must|only|demo data)\b/i;
+  const strip = text => text.replace(/\{\w+\}/g, '').replace(/\b[a-z]+[A-Z]\w*\b|\b[a-z]+_[a-z_]+\b/g, '');
+  const leaks = Object.entries(tk).filter(([, text]) => english.test(strip(text)));
+  assert.deepEqual(leaks, []);
 });

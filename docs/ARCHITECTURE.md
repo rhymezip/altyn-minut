@@ -1,6 +1,6 @@
 # Altyn Minut mimarisi
 
-Altyn Minut, acil çağrıdan hastane devrine kadar hasta, gönüllü, dispeçer, sürücü, sağlık personeli ve hastane ekranlarını tek bir olay akışında buluşturan hackathon prototipidir. Demoda yalnızca kurgusal veriler kullanılır. Yazılım tıbbi karar desteği prototipidir. Çağrı önceliği ve gönüllü çağrısı, doğrulanmış bir triyaj algoritması yerine demo girdileriyle gösterilir. Ambulans atamasını dispeçer onaylar.
+Altyn Minut, acil çağrıdan hastane devrine kadar hasta, gönüllü, dispeçer, sürücü, sağlık personeli ve hastane ekranlarını tek bir olay akışında buluşturan hackathon prototipidir. Demoda yalnızca kurgusal veriler kullanılır. Yazılım tıbbi karar desteği prototipidir. Çağrı önceliği ve gönüllü çağrısı sunucuda, kurgusal bir triyaj tablosuyla hesaplanır. Bu tablo klinik olarak doğrulanmış bir algoritma değildir. NEWS2 puanı, ekip ve hastane önerileri hesaplanmış tahminlerdir. Ambulans atamasını dispeçer onaylar.
 
 ## Bileşenler
 
@@ -83,9 +83,17 @@ stateDiagram-v2
 | `actors` | Kurgusal demo aktörleri ve rolleri |
 | `facilities` | Ekip, hastane ve AED fixture kayıtları |
 | `cases` | Vaka durumu, hasta bağı, idempotency anahtarı, konum ve atamalar |
-| `assignments` | Gönüllünün vakaya bağı, CPR veya AED görevi ve aktiflik durumu |
-| `positions` | Vaka başına ambulans, CPR ve AED için son simüle konum |
-| `audit` | Vaka, aktör, komut ve zaman bilgisi |
+| `assignments` | Gönüllünün vakaya bağı, CPR veya AED görevi, AED kimliği, aktiflik ve debrief yanıtı |
+| `positions` | Vaka başına son simüle konum: `ambulance`, `ambulance2`, `cpr:<aktör>`, `aed:<aktör>` (CHECK kısıtı yok) |
+| `case_brigades` | Vaka başına en çok iki ekip (birincil ve ikincil) ve çift sevk |
+| `volunteers` | Gönüllü fixture konumu, doğrulama, sertifika bitişi ve uygunluk |
+| `invitations` | Vaka başına sabit gönüllü davet listesi (sıra, mesafe, durum) |
+| `volunteer_events` | Gönüllü ilerleme olayları (yolda, vardı, CPR başladı, AED alındı, AED vardı) |
+| `messages` | Hasta ve dispeçerin hazır mesajları |
+| `vitals` | Sağlık personelinin yaşam bulguları ve çağrı kartı kayıtları (NEWS2 okuma anında hesaplanır) |
+| `case_history` | Onaylanan kurgusal hasta geçmişi ve hastaneyle paylaşılan girdiler |
+| `hospital_state` | Hastane yetenek ve doluluk durumu (çalışma zamanı, yeniden başlatmada korunur) |
+| `audit` | Vaka (boş olabilir), aktör, komut, zaman ve `detail` JSON bilgisi |
 | `schema_versions` | Uygulanmış veritabanı şema geçişleri |
 
 PostgreSQL işlemleri atama, aşama, konum ve denetim izi değişikliklerini aynı işlemde kalıcılaştırır. Yazma komutları işlem kapsamlı PostgreSQL kilidiyle sıraya girer. Sunucu her listeyi tutarlı bir okuma işlemi içinde hazırlar. [node-postgres işlem kılavuzu](https://node-postgres.com/features/transactions)

@@ -1,5 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
-import { actors, aed, brigade, hospitals } from './model.js';
+import { actors, aeds, brigades, hospitals, volunteerFixtures } from './model.js';
 
 export const DEFAULT_DATABASE_URL = 'postgres://altyn:altyn_demo@127.0.0.1:54329/altyn_minut';
 
@@ -57,7 +57,145 @@ const migrations = [
       created_at TEXT NOT NULL
     );
   `,
+  // Field operations: server triage, volunteers, messages, crew status, cancel.
+  `
+    ALTER TABLE cases
+      ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'app' CHECK (source IN ('app','sms','qr')),
+      ADD COLUMN IF NOT EXISTS conscious TEXT CHECK (conscious IN ('yes','no','unknown')),
+      ADD COLUMN IF NOT EXISTS breathing TEXT CHECK (breathing IN ('normal','difficult','no','unknown')),
+      ADD COLUMN IF NOT EXISTS red_flag TEXT CHECK (red_flag IN ('yes','no','unknown')),
+      ADD COLUMN IF NOT EXISTS suspected_arrest BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS triage_reason TEXT,
+      ADD COLUMN IF NOT EXISTS cant_speak BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS medical_id_consent BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS worsened_at TEXT,
+      ADD COLUMN IF NOT EXISTS created_offline_at TEXT,
+      ADD COLUMN IF NOT EXISTS crew_status TEXT CHECK (crew_status IN ('en_route','arrived','handover')),
+      ADD COLUMN IF NOT EXISTS cancelled_at TEXT,
+      ADD COLUMN IF NOT EXISTS cancel_reason TEXT;
+    UPDATE cases SET suspected_arrest = TRUE WHERE volunteer_alert AND NOT suspected_arrest;
+    ALTER TABLE audit ADD COLUMN IF NOT EXISTS detail JSONB;
+    ALTER TABLE assignments DROP CONSTRAINT IF EXISTS assignments_case_id_role_key;
+    ALTER TABLE assignments ADD COLUMN IF NOT EXISTS aed_id TEXT;
+    ALTER TABLE assignments ADD COLUMN IF NOT EXISTS wellbeing TEXT CHECK (wellbeing IN ('ok','need_support'));
+    ALTER TABLE positions DROP CONSTRAINT IF EXISTS positions_responder_check;
+    CREATE TABLE IF NOT EXISTS volunteers (
+      actor_id TEXT PRIMARY KEY REFERENCES actors(id),
+      lat DOUBLE PRECISION NOT NULL,
+      lng DOUBLE PRECISION NOT NULL,
+      verified BOOLEAN NOT NULL,
+      cert_expires TEXT NOT NULL,
+      available BOOLEAN NOT NULL DEFAULT TRUE
+    );
+    CREATE TABLE IF NOT EXISTS invitations (
+      case_id UUID NOT NULL REFERENCES cases(id),
+      actor_id TEXT NOT NULL REFERENCES actors(id),
+      rank INTEGER NOT NULL,
+      distance_m INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'invited' CHECK (status IN ('invited','accepted','declined','released')),
+      PRIMARY KEY(case_id, actor_id)
+    );
+    CREATE TABLE IF NOT EXISTS volunteer_events (
+      seq BIGINT GENERATED ALWAYS AS IDENTITY,
+      case_id UUID NOT NULL REFERENCES cases(id),
+      actor_id TEXT NOT NULL REFERENCES actors(id),
+      status TEXT NOT NULL CHECK (status IN ('en_route','arrived','cpr_started','aed_picked','aed_arrived')),
+      at TEXT NOT NULL,
+      PRIMARY KEY(case_id, actor_id, status)
+    );
+    CREATE TABLE IF NOT EXISTS messages (
+      id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      case_id UUID NOT NULL REFERENCES cases(id),
+      sender_id TEXT NOT NULL REFERENCES actors(id),
+      sender_role TEXT NOT NULL CHECK (sender_role IN ('patient','dispatcher')),
+      preset_id TEXT NOT NULL,
+      number INTEGER,
+      text TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+  `,
+  // Dispatch and clinical: dual dispatch, hospital runtime state, vitals, demo history.
+  `
+    ALTER TABLE cases ADD COLUMN IF NOT EXISTS suspected_arrest BOOLEAN NOT NULL DEFAULT FALSE;
+    CREATE TABLE case_brigades (
+      case_id UUID NOT NULL REFERENCES cases(id),
+      brigade_id TEXT NOT NULL REFERENCES facilities(id),
+      is_primary BOOLEAN NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY(case_id, brigade_id)
+    );
+    INSERT INTO case_brigades (case_id, brigade_id, is_primary, created_at)
+      SELECT id, brigade_id, TRUE, created_at FROM cases WHERE brigade_id IS NOT NULL;
+    -- positions.responder is free text: 'ambulance', 'ambulance2', 'cpr:<actorId>', 'aed:<actorId>'.
+    ALTER TABLE positions DROP CONSTRAINT IF EXISTS positions_responder_check;
+    ALTER TABLE audit ALTER COLUMN case_id DROP NOT NULL;
+    ALTER TABLE audit ADD COLUMN IF NOT EXISTS detail JSONB;
+    CREATE TABLE hospital_state (
+      hospital_id TEXT PRIMARY KEY REFERENCES facilities(id),
+      capabilities JSONB NOT NULL,
+      load TEXT NOT NULL CHECK (load IN ('normal','busy','full')),
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE vitals (
+      id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+      case_id UUID NOT NULL REFERENCES cases(id),
+      actor_id TEXT NOT NULL REFERENCES actors(id),
+      patient_group TEXT CHECK (patient_group IN ('adult','child','pregnant')),
+      readings JSONB NOT NULL,
+      checklist JSONB,
+      notes TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX vitals_case ON vitals(case_id, id);
+    CREATE TABLE case_history (
+      case_id UUID PRIMARY KEY REFERENCES cases(id),
+      demo_id TEXT NOT NULL,
+      confirmed_by TEXT NOT NULL REFERENCES actors(id),
+      confirmed_at TEXT NOT NULL,
+      shared_entry_ids JSONB NOT NULL DEFAULT '[]'
+    );
+  `,
+  // QR Medical ID: consented medical data attached to a case (synthetic demo data only). Revoke deletes the row.
+  `
+    CREATE TABLE IF NOT EXISTS medical_ids (
+      case_id UUID PRIMARY KEY REFERENCES cases(id) ON DELETE CASCADE,
+      data JSONB NOT NULL,
+      source TEXT NOT NULL CHECK (source IN ('app','qr')),
+      updated_at TEXT NOT NULL
+    );
+  `,
 ];
+
+/** Idempotent fixture upsert: changed fixtures reach existing databases. */
+export async function seedFixtures(client: PoolClient) {
+  for (const actor of actors) {
+    await client.query(
+      'INSERT INTO actors VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET role = excluded.role',
+      [actor.id, actor.role]);
+  }
+  const facilities = [
+    ...brigades.map(facility => ({ facility, kind: 'brigade' })),
+    ...aeds.map(facility => ({ facility, kind: 'aed' })),
+    ...hospitals.map(({ id, label, location }) => ({ facility: { id, label, location }, kind: 'hospital' })),
+  ];
+  for (const { facility, kind } of facilities) {
+    await client.query(
+      'INSERT INTO facilities VALUES ($1, $2, $3) ON CONFLICT (id) DO UPDATE SET kind = excluded.kind, data = excluded.data',
+      [facility.id, kind, JSON.stringify(facility)]);
+  }
+  for (const volunteer of volunteerFixtures) {
+    await client.query(`
+      INSERT INTO volunteers (actor_id, lat, lng, verified, cert_expires) VALUES ($1, $2, $3, $4, $5)
+      ON CONFLICT (actor_id) DO UPDATE SET lat = excluded.lat, lng = excluded.lng,
+        verified = excluded.verified, cert_expires = excluded.cert_expires
+    `, [volunteer.id, volunteer.lat, volunteer.lng, volunteer.verified, volunteer.certExpires]);
+  }
+  // Runtime capability toggles live in hospital_state and are never overwritten here.
+  for (const hospital of hospitals) {
+    await client.query('INSERT INTO hospital_state VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING',
+      [hospital.id, JSON.stringify(hospital.capabilities), hospital.load, new Date().toISOString()]);
+  }
+}
 
 export class Database {
   private readonly pool: Pool;
@@ -110,18 +248,7 @@ export class Database {
         await client.query(migrations[index]);
         await client.query('INSERT INTO schema_versions(version) VALUES ($1)', [index + 1]);
       }
-      for (const actor of actors) {
-        await client.query('INSERT INTO actors VALUES ($1, $2) ON CONFLICT DO NOTHING', [actor.id, actor.role]);
-      }
-      const facilities = [
-        { facility: brigade, kind: 'brigade' },
-        { facility: aed, kind: 'aed' },
-        ...hospitals.map(facility => ({ facility, kind: 'hospital' })),
-      ];
-      for (const { facility, kind } of facilities) {
-        await client.query('INSERT INTO facilities VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
-          [facility.id, kind, JSON.stringify(facility)]);
-      }
+      await seedFixtures(client);
     });
   }
 

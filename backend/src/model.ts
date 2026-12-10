@@ -9,32 +9,38 @@ export type Priority = typeof priorities[number];
 export type Status = 'open' | 'dispatched' | 'pre_alerted' | 'ready' | 'closed';
 export type Assignment = 'cpr' | 'aed';
 
-export interface NewCase {
-  category: Category;
-  priority: Priority;
-  volunteerAlert: boolean;
+export const sources = ['app', 'sms', 'qr'] as const;
+export type Source = typeof sources[number];
+export const yesNoUnknown = ['yes', 'no', 'unknown'] as const;
+export type YesNoUnknown = typeof yesNoUnknown[number];
+export const breathingAnswers = ['normal', 'difficult', 'no', 'unknown'] as const;
+export type Breathing = typeof breathingAnswers[number];
+export type TriageAnswers = {
+  category: Category; conscious: YesNoUnknown; breathing: Breathing; redFlag: YesNoUnknown;
+};
+
+export interface NewCase extends TriageAnswers {
   location: Point;
   locationConsent: true;
+  source: Source;
+  cantSpeak: boolean;
+  medicalIdConsent: boolean;
+  createdOffline?: string;
 }
+
+export const volunteerStatuses = ['en_route', 'arrived', 'cpr_started', 'aed_picked', 'aed_arrived'] as const;
+export type VolunteerStatus = typeof volunteerStatuses[number];
+export const crewStatuses = ['en_route', 'arrived', 'handover'] as const;
+export type CrewStatus = typeof crewStatuses[number];
+export const wellbeingAnswers = ['ok', 'need_support'] as const;
+export type Wellbeing = typeof wellbeingAnswers[number];
 
 export const crew = { driver: 'driver-1', medic: 'medic-1' } as const;
 
-export const actors: Actor[] = [
-  { id: 'patient-1', role: 'patient' },
-  { id: 'patient-2', role: 'patient' },
-  { id: 'dispatcher-1', role: 'dispatcher' },
-  { id: crew.driver, role: 'driver' },
-  { id: crew.medic, role: 'medic' },
-  { id: 'hospital-1', role: 'hospital' },
-  { id: 'hospital-2', role: 'hospital' },
-  ...['volunteer-1', 'volunteer-2', 'volunteer-3', 'volunteer-4'].map(id => ({
-    id, role: 'volunteer' as const,
-  })),
-];
-
 export const brigade = {
   id: 'brigade-1', label: 'Demo Brigade 1', profile: 'reanimation',
-  location: { lat: 37.931, lng: 58.388 },
+  // About 4 km from the demo patient so a nearby AED can beat the ambulance (ETA ~8 min).
+  location: { lat: 37.905, lng: 58.37 },
 };
 export const hospitals = [
   {
@@ -46,15 +52,53 @@ export const hospitals = [
     location: { lat: 37.923, lng: 58.402 },
   },
 ];
-export const aed = {
-  id: 'aed-1', label: 'Demo AED', location: { lat: 37.939, lng: 58.393 },
-};
-export const volunteerStarts: Record<string, Point> = {
-  'volunteer-1': { lat: 37.939, lng: 58.396 },
-  'volunteer-2': { lat: 37.937, lng: 58.391 },
-  'volunteer-3': { lat: 37.94, lng: 58.391 },
-  'volunteer-4': { lat: 37.939, lng: 58.394 },
-};
+
+export type Hours = { open: string; close: string };
+export interface Aed {
+  id: string; label: string; location: Point; locationText: string; hours: Hours; hoursText: string;
+}
+export const aeds: Aed[] = [
+  {
+    id: 'aed-1', label: 'Demo AED', location: { lat: 37.939, lng: 58.393 },
+    locationText: 'Demo Bazaar, main entrance (synthetic)', hours: { open: '00:00', close: '24:00' }, hoursText: '24/7',
+  },
+  {
+    id: 'aed-2', label: 'Demo Pharmacy AED', location: { lat: 37.943, lng: 58.399 },
+    locationText: 'Demo Pharmacy, front desk (synthetic)', hours: { open: '09:00', close: '18:00' }, hoursText: '09:00-18:00',
+  },
+  {
+    id: 'aed-3', label: 'Demo School AED', location: { lat: 37.935, lng: 58.388 },
+    locationText: 'Demo School, hall (synthetic)', hours: { open: '07:00', close: '15:00' }, hoursText: '07:00-15:00',
+  },
+];
+
+export interface VolunteerFixture extends Point { id: string; verified: boolean; certExpires: string }
+const VALID_CERT = '2030-12-31';
+export const volunteerFixtures: VolunteerFixture[] = [
+  { id: 'volunteer-1', lat: 37.939, lng: 58.396, verified: true, certExpires: VALID_CERT },
+  { id: 'volunteer-2', lat: 37.937, lng: 58.391, verified: true, certExpires: VALID_CERT },
+  { id: 'volunteer-3', lat: 37.94, lng: 58.391, verified: true, certExpires: VALID_CERT },
+  { id: 'volunteer-4', lat: 37.939, lng: 58.394, verified: true, certExpires: VALID_CERT },
+  // Near the demo case but excluded: expired certificate, unverified.
+  { id: 'volunteer-5', lat: 37.9385, lng: 58.3955, verified: true, certExpires: '2025-06-30' },
+  { id: 'volunteer-6', lat: 37.9382, lng: 58.3952, verified: false, certExpires: VALID_CERT },
+  // Valid and within 800 m but farthest of five: proves the cap of four invitations.
+  { id: 'volunteer-7', lat: 37.942, lng: 58.401, verified: true, certExpires: VALID_CERT },
+  // More than 800 m away.
+  { id: 'volunteer-8', lat: 37.96, lng: 58.42, verified: true, certExpires: VALID_CERT },
+  { id: 'volunteer-9', lat: 37.92, lng: 58.37, verified: true, certExpires: VALID_CERT },
+];
+
+export const actors: Actor[] = [
+  { id: 'patient-1', role: 'patient' },
+  { id: 'patient-2', role: 'patient' },
+  { id: 'dispatcher-1', role: 'dispatcher' },
+  { id: crew.driver, role: 'driver' },
+  { id: crew.medic, role: 'medic' },
+  { id: 'hospital-1', role: 'hospital' },
+  { id: 'hospital-2', role: 'hospital' },
+  ...volunteerFixtures.map(({ id }) => ({ id, role: 'volunteer' as const })),
+];
 
 export class ApiError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) {

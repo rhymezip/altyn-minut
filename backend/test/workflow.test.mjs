@@ -9,8 +9,9 @@ import { createApp } from '../dist/http.js';
 
 const payload = {
   category: 'heart',
-  priority: 'P1',
-  volunteerAlert: true,
+  conscious: 'no',
+  breathing: 'no',
+  redFlag: 'unknown',
   location: { lat: 37.938, lng: 58.395 },
   locationConsent: true,
 };
@@ -102,8 +103,8 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
     const [closeCode] = await once(invalidSocket, 'close');
     assert.equal(closeCode, 1008);
 
-    const [patient, secondPatient, dispatcher, volunteer1, volunteer2, volunteer3, driver, medic, hospital, otherHospital] =
-      await Promise.all(['patient-1', 'patient-2', 'dispatcher-1', 'volunteer-1', 'volunteer-2', 'volunteer-3', 'driver-1',
+    const [patient, secondPatient, dispatcher, volunteer1, volunteer2, volunteer3, volunteer4, driver, medic, hospital, otherHospital] =
+      await Promise.all(['patient-1', 'patient-2', 'dispatcher-1', 'volunteer-1', 'volunteer-2', 'volunteer-3', 'volunteer-4', 'driver-1',
         'medic-1', 'hospital-1', 'hospital-2'].map(login));
 
     const queue = subscribe(dispatcher);
@@ -121,9 +122,14 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
     assert.deepEqual(retries.map(result => result.status).sort(), [200, 201]);
     const id = retries[0].data.id;
     assert.equal(retries[1].data.id, id);
-    assert.equal((await create(patient, 'main', { ...payload, priority: 'P2' })).status, 409);
+    assert.equal((await create(patient, 'main', { ...payload, category: 'trauma' })).status, 409);
+    assert.equal((await create(patient, 'legacy', { ...payload, priority: 'P3', volunteerAlert: false })).status, 400);
+    assert.equal(retries[0].data.priority, 'P1');
     assert.equal((await queue.next(cases => cases.length === 1))[0].id, id);
-    assert.deepEqual((await invited.next(cases => cases.length === 1))[0].volunteer, { state: 'invited' });
+    const invitedView = (await invited.next(cases => cases.length === 1))[0];
+    assert.equal(invitedView.volunteer.state, 'invited');
+    assert.match(invitedView.volunteer.distance, /^\d+ m$/);
+    assert.equal(invitedView.triageReason, undefined);
 
     const detail = `/api/cases/${id}`;
     const getCase = token => request(detail, { token });
@@ -141,12 +147,18 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
     const runner = volunteers.find(result => result.data.volunteer.assignment === 'aed');
     assert.equal(runner.data.volunteer.aedId, 'aed-1');
     assert.deepEqual((await action('accept', volunteer1)).data.volunteer, volunteers[0].data.volunteer);
-    assert.equal((await action('accept', volunteer3)).status, 409);
-    await invited.next(cases => cases.length === 0);
-    assert.equal((await getCase(volunteer3)).status, 404);
+    const third = await action('accept', volunteer3);
+    assert.equal(third.status, 200);
+    assert.equal(third.data.volunteer.assignment, 'cpr');
+    assert.equal((await getCase(volunteer4)).data.volunteer.state, 'released');
+    assert.equal((await action('accept', volunteer4)).status, 409);
     assert.equal((await getCase(volunteer1)).data.responders, undefined);
 
-    const another = await create(secondPatient, 'main', { ...payload, volunteerAlert: false });
+    const another = await create(secondPatient, 'main', {
+      ...payload, category: 'other', conscious: 'yes', breathing: 'normal', redFlag: 'no',
+    });
+    assert.equal(another.data.priority, 'P3');
+    assert.equal(another.data.volunteerAlert, false);
     assert.equal(another.status, 201);
     assert.notEqual(another.data.id, id);
     assert.equal((await request(`/api/cases/${another.data.id}`, { token: volunteer1 })).status, 404);
@@ -158,7 +170,7 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
       method: 'POST', token: dispatcher, data: { brigadeId: 'brigade-1' },
     })).status, 409);
     let patientView = (await getCase(patient)).data;
-    assert.equal(new Set(patientView.responders.map(item => `${item.lat},${item.lng}`)).size, 3);
+    assert.equal(new Set(patientView.responders.map(item => `${item.lat},${item.lng}`)).size, 4);
 
     const newPoint = { lat: 37.94, lng: 58.399 };
     assert.equal((await action('location', driver, newPoint)).status, 200);
@@ -192,7 +204,7 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
     assert.equal((await admin.query(`SELECT 1 FROM ${schema}.positions WHERE case_id = $1`, [id])).rowCount, 0);
     const audit = await admin.query(`SELECT action FROM ${schema}.audit WHERE case_id = $1 ORDER BY seq`, [id]);
     assert.deepEqual(audit.rows.map(row => row.action),
-      ['create', 'accept', 'accept', 'dispatch', 'location', 'pre_alert', 'ready', 'close']);
+      ['create', 'accept', 'accept', 'accept', 'dispatch', 'location', 'pre_alert', 'ready', 'close']);
 
     await app.close();
     address = await start();

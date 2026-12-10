@@ -3,12 +3,18 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { Cases, type CaseView } from './cases.js';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Database } from './database.js';
-import { ApiError, categories, notFound, priorities, type Actor, type NewCase, type Point } from './model.js';
+import {
+  ApiError, breathingAnswers, categories, crewStatuses, notFound, sources, volunteerStatuses, wellbeingAnswers,
+  yesNoUnknown, type Actor, type NewCase, type Point,
+} from './model.js';
+import { presetsFor } from './presets.js';
+import { buildSmsCode, DEFAULT_SMS_NUMBER } from './sms.js';
+import { triage } from './triage.js';
 
 const MAX_BODY_BYTES = 8 * 1024;
 const TOKEN_LIFETIME = 12 * 60 * 60 * 1000;
 const DEMO_PIN = '2026';
-const CASE_PATH = /^\/api\/cases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/(accept|dispatch|location|pre-alert|ready|close))?$/;
+const CASE_PATH = /^\/api\/cases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/(accept|decline|dispatch|location|pre-alert|ready|close|cancel|worsened|messages|volunteer-status|crew-status|debrief))?$/;
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
@@ -99,16 +105,62 @@ async function body(request: IncomingMessage): Promise<JsonObject> {
   return object(value);
 }
 
-function input(data: JsonObject): NewCase {
-  fields(data, ['category', 'priority', 'volunteerAlert', 'location', 'locationConsent']);
-  const category = categories.find(item => item === data.category);
-  const priority = priorities.find(item => item === data.priority);
-  if (!category || !priority) invalid('Choose a supported category and priority.');
-  if (typeof data.volunteerAlert !== 'boolean') invalid('volunteerAlert must be a boolean.');
-  if (data.locationConsent !== true) invalid('Location consent is required for the synthetic demo.');
+function choice<T extends string>(data: JsonObject, key: string, allowed: readonly T[]): T {
+  const value = allowed.find(item => item === data[key]);
+  if (!value) invalid(`${key} must be one of: ${allowed.join(', ')}.`);
+  return value;
+}
+
+function flag(data: JsonObject, key: string): boolean {
+  if (data[key] === undefined) return false;
+  if (typeof data[key] !== 'boolean') invalid(`${key} must be a boolean.`);
+  return data[key];
+}
+
+const TRIAGE_FIELDS = ['category', 'conscious', 'breathing', 'redFlag'] as const;
+
+function triageAnswers(data: JsonObject) {
   return {
-    category, priority, volunteerAlert: data.volunteerAlert,
+    category: choice(data, 'category', categories),
+    conscious: choice(data, 'conscious', yesNoUnknown),
+    breathing: choice(data, 'breathing', breathingAnswers),
+    redFlag: choice(data, 'redFlag', yesNoUnknown),
+  };
+}
+
+function offlineTimestamp(value: unknown): string {
+  const time = typeof value === 'string' ? Date.parse(value) : Number.NaN;
+  if (Number.isNaN(time)) invalid('createdOffline must be an ISO 8601 timestamp.');
+  if (time > Date.now() + 5 * 60_000) invalid('createdOffline cannot be in the future.');
+  return new Date(time).toISOString();
+}
+
+/** Server-side triage: the client sends answers, never a priority. */
+function input(data: JsonObject, offline = false): NewCase {
+  fields(data, [...TRIAGE_FIELDS, 'location', 'locationConsent', 'source', 'cantSpeak', 'medicalIdConsent',
+    ...(offline ? ['createdOffline'] : [])]);
+  if (data.locationConsent !== true) invalid('Location consent is required for the synthetic demo.');
+  if (offline && data.source !== undefined && data.source !== 'sms') invalid('Synced offline calls have source sms.');
+  const result: NewCase = {
+    ...triageAnswers(data),
     location: point(object(data.location)), locationConsent: true,
+    source: offline ? 'sms' : data.source === undefined ? 'app' : choice(data, 'source', sources),
+    cantSpeak: flag(data, 'cantSpeak'), medicalIdConsent: flag(data, 'medicalIdConsent'),
+  };
+  if (offline) result.createdOffline = offlineTimestamp(data.createdOffline);
+  return result;
+}
+
+function smsCode(data: JsonObject) {
+  fields(data, ['category', 'conscious', 'breathing', 'redFlag', 'location']);
+  const answers = triageAnswers(data);
+  const { lat, lng } = point(object(data.location));
+  const result = triage(answers);
+  return {
+    text: buildSmsCode(answers, result.priority, lat, lng),
+    number: process.env.EMS_SMS_NUMBER || DEFAULT_SMS_NUMBER,
+    numberNeedsVerification: true,
+    priority: result.priority, suspectedArrest: result.suspectedArrest, triageReason: result.reason,
   };
 }
 
@@ -269,7 +321,33 @@ export async function createApp(options: { databaseUrl: string; origins?: string
       send(response, 200, await read(cases => cases.roster(actor)));
       return;
     }
-    if (pathname === '/api/cases') {
+    if (method === 'GET' && pathname === '/api/message-presets') {
+      send(response, 200, { presets: presetsFor(actor.role) });
+      return;
+    }
+    if (method === 'GET' && pathname === '/api/analytics') {
+      send(response, 200, await read(cases => cases.analytics(actor)));
+      return;
+    }
+    if (method === 'GET' && pathname === '/api/audit') {
+      const caseId = new URL(request.url ?? '/', 'http://localhost').searchParams.get('caseId') ?? undefined;
+      if (caseId !== undefined && !/^[a-f0-9-]{36}$/.test(caseId)) invalid('caseId must be a UUID.');
+      send(response, 200, await read(cases => cases.auditLog(actor, caseId)));
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/demo/reset') {
+      fields(await body(request), []);
+      if (process.env.DEMO_RESET === '0') throw new ApiError(403, 'FORBIDDEN', 'Demo reset is disabled.');
+      send(response, 200, await write(cases => cases.reset(actor)));
+      void publishAll();
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/cases/sms-code') {
+      if (actor.role !== 'patient') throw new ApiError(403, 'FORBIDDEN', 'This action is unavailable for this role.');
+      send(response, 200, smsCode(await body(request)));
+      return;
+    }
+    if (pathname === '/api/cases' || (method === 'POST' && pathname === '/api/cases/sync')) {
       if (method === 'GET') {
         send(response, 200, { cases: await read(cases => cases.list(actor)) });
         return;
@@ -279,7 +357,8 @@ export async function createApp(options: { databaseUrl: string; origins?: string
         if (typeof key !== 'string' || !KEY_PATTERN.test(key)) invalid('A valid Idempotency-Key is required.');
         const item = await body(request);
         sessionFor(request);
-        const result = await write(cases => cases.create(actor, key, input(item)));
+        const offline = pathname === '/api/cases/sync';
+        const result = await write(cases => cases.create(actor, key, input(item, offline)));
         send(response, result.created ? 201 : 200, result.item);
         if (result.created) void publishAll();
         return;
@@ -296,11 +375,33 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     if (method !== 'POST' || !action) notFound();
     const data = await body(request);
     sessionFor(request);
-    const result = await write((cases): Promise<CaseView> => {
+    const result = await write((cases): Promise<CaseView | { id: string; declined: true }> => {
       switch (action) {
         case 'accept':
           fields(data, []);
           return cases.accept(actor, id);
+        case 'decline':
+          fields(data, []);
+          return cases.decline(actor, id);
+        case 'cancel':
+          fields(data, ['reason']);
+          return cases.cancel(actor, id, requiredString(data, 'reason'));
+        case 'worsened':
+          fields(data, []);
+          return cases.worsened(actor, id);
+        case 'messages':
+          fields(data, ['presetId', 'number']);
+          if (data.number !== undefined && typeof data.number !== 'number') invalid('number must be a number.');
+          return cases.message(actor, id, requiredString(data, 'presetId'), data.number);
+        case 'volunteer-status':
+          fields(data, ['status']);
+          return cases.volunteerStatus(actor, id, choice(data, 'status', volunteerStatuses));
+        case 'crew-status':
+          fields(data, ['status']);
+          return cases.crewStatus(actor, id, choice(data, 'status', crewStatuses));
+        case 'debrief':
+          fields(data, ['wellbeing']);
+          return cases.debrief(actor, id, choice(data, 'wellbeing', wellbeingAnswers));
         case 'dispatch':
           fields(data, ['brigadeId']);
           return cases.dispatch(actor, id, requiredString(data, 'brigadeId'));

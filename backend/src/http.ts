@@ -454,7 +454,7 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     const readAny = <T>(run: (cases: Cases) => Promise<T>) => readIn(requestLang(request), run);
     if (method === 'GET' && pathname === '/api/demo/scenario') {
       // Public on purpose: the demo panel needs the actor ids before anyone logs in. Fixture data only, no PIN.
-      send(response, 200, demoScenario());
+      send(response, 200, demoScenario(requestLang(request)));
       return;
     }
 
@@ -485,6 +485,10 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     const write = <T>(run: (cases: Cases) => Promise<T>) => writeIn(lang, run);
     if (method === 'GET' && pathname === '/api/roster') {
       send(response, 200, await read(cases => cases.roster(actor)));
+      return;
+    }
+    if (method === 'GET' && pathname === '/api/map/layers') {
+      send(response, 200, await read(cases => cases.mapLayers(actor)));
       return;
     }
     if (method === 'GET' && pathname === '/api/message-presets') {

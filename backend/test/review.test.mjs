@@ -210,8 +210,8 @@ test('[low] volunteer order is acceptance order and stays stable after a debrief
     await act('dispatcher-1', id, 'cancel', { reason: 'test' });
     await act('volunteer-1', id, 'debrief', { wellbeing: 'ok' });
     const listed = (await view('dispatcher-1', id)).data.volunteers;
-    assert.deepEqual(listed.map(item => [item.actorId, item.role]),
-      [['volunteer-1', 'cpr'], ['volunteer-2', 'aed'], ['volunteer-3', 'cpr']]);
+    assert.deepEqual(listed.map(item => [item.actorId, item.markerId]),
+      [['volunteer-1', 'cpr-1'], ['volunteer-2', 'aed-2'], ['volunteer-3', 'cpr-3']]);
   });
 });
 

@@ -145,10 +145,13 @@ async function demoScript({ get, post, create }, round) {
 
   // Who sees what, with every feature present on the same case.
   const volunteerView = (await get(first, path)).data;
-  keysWithin(volunteerView, ['id', 'status', 'priority', 'createdAt', 'updatedAt', 'category', 'location', 'volunteer'], 'volunteer');
+  const volunteerKeys = ['id', 'status', 'priority', 'createdAt', 'updatedAt', 'category', 'location', 'volunteer', 'responders'];
+  keysWithin(volunteerView, volunteerKeys, 'volunteer');
   assert.equal(volunteerView.volunteer.assignment, 'cpr');
+  assert.deepEqual(volunteerView.responders.map(item => item.markerId), ['cpr-1'], 'a volunteer sees only its own marker');
   const aedView = (await get(second, path)).data;
-  keysWithin(aedView, ['id', 'status', 'priority', 'createdAt', 'updatedAt', 'category', 'location', 'volunteer'], 'aed volunteer');
+  keysWithin(aedView, volunteerKeys, 'aed volunteer');
+  assert.deepEqual(aedView.responders.map(item => item.markerId), ['aed-2']);
   assert.ok(aedView.volunteer.aed && aedView.volunteer.aedId);
   assert.ok(!JSON.stringify(volunteerView).includes('Mergen'));
 
@@ -170,7 +173,9 @@ async function demoScript({ get, post, create }, round) {
   }
   assert.deepEqual(patientView.volunteerSupport.count, 2);
   assert.ok(patientView.responders.length >= 3);
-  for (const item of patientView.responders) assert.deepEqual(Object.keys(item).sort(), ['lat', 'lng', 'responder']);
+  const markerKeys = ['arrived', 'bearing', 'estimate', 'etaMinutes', 'etaSeconds', 'label', 'labelCode', 'labelParams', 'lat', 'lng',
+    'markerId', 'remainingM', 'responder', 'route'];
+  for (const item of patientView.responders) assert.deepEqual(Object.keys(item).sort(), markerKeys);
   const patientRaw = JSON.stringify(patientView);
   assert.ok(!/volunteer-\d|medic-\d|driver-\d/.test(patientRaw), 'no responder identities for the patient');
   assert.equal(patientView.messages.length, 2);

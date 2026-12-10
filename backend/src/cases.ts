@@ -7,7 +7,8 @@ import { DEFAULT_LANG, t, type Lang, type MessageKey, type Params } from './i18n
 import {
   facilityLabel, localizeAed, localizeBrigade, localizeEntry, type LocalizedEntry,
 } from './localize.js';
-import { localDate, localHour } from './geo.js';
+import { isOpenAt, localDate, localHour } from './geo.js';
+import { latLng, plotResponder, type LatLng, type ResponderKind, type ResponderMarker } from './map.js';
 import { smsUri, type MedicalId } from './medicalId.js';
 import { presetsFor, renderPreset } from './presets.js';
 import {
@@ -23,7 +24,7 @@ import { computeNews2, type News2, type PatientGroup, type Vitals } from './news
 import {
   etaMinutes, readinessFor, readinessLabel, recommendBrigades, recommendHospitals, type Readiness,
 } from './recommend.js';
-import { suggestPrepositioning, COVERAGE_KM } from './prepositioning.js';
+import { demandForHour, suggestPrepositioning, COVERAGE_KM } from './prepositioning.js';
 import type { SimAmbulance, SimVolunteer } from './simulation.js';
 import { triage } from './triage.js';
 
@@ -75,6 +76,10 @@ export interface VitalsInput {
 }
 export interface NewCaseInput extends NewCase { medicalId?: MedicalId; medicalIdSource?: 'app' | 'qr' }
 export type SimulationInfo = { running: boolean; speed: number };
+/** What a case view carries: the simulator flag plus the rule 8.4 label the UI must show. */
+export type SimulationView = SimulationInfo & { label: string; labelCode: MessageKey };
+/** Rule 6.6 sentence attached to every recommendation. */
+type DecisionSupport = { decisionSupport: string; decisionSupportCode: MessageKey };
 export interface SimulationSnapshot {
   patient: Point; priority: Priority; dispatched: boolean; crewStatus: CrewStatus | null; brigadeId: string | null;
   ambulances: SimAmbulance[]; volunteers: SimVolunteer[];
@@ -147,13 +152,16 @@ export interface CaseView {
   cancelled?: boolean;
   cancelReason?: string;
   location?: Point;
-  responders?: PositionRow[];
+  responders?: ResponderMarker[];
   brigadeId?: string;
   brigadeIds?: string[];
   hospitalId?: string;
   messages?: { id: string; from: string; presetId: string; number?: number; text: string; textCode: MessageKey; at: string }[];
   invitations?: { actorId: string; rank: number; distanceM: number; status: string }[];
-  volunteers?: { actorId?: string; role: Assignment; status: string; aedId?: string; events: { status: string; at: string }[] }[];
+  volunteers?: {
+    actorId?: string; markerId: string; ordinal: number; role: Assignment; status: string; aedId?: string;
+    events: { status: string; at: string }[];
+  }[];
   volunteerSupport?: { count: number; stage: string; text: string; textCode: MessageKey };
   volunteer?: VolunteerView;
   debrief?: {
@@ -168,8 +176,36 @@ export interface CaseView {
   history?: HistoryView;
   medicalIdAttached?: boolean;
   medicalId?: MedicalId;
-  simulation?: SimulationInfo;
+  simulation?: SimulationView;
 }
+
+/** GET /api/map/layers: role-scoped static map layers. Every list is always present (empty when not for this role). */
+export interface MapLayers {
+  role: Actor['role'];
+  synthetic: true;
+  label: string;
+  labelCode: MessageKey;
+  /** Hour (Asia/Ashgabat) of the district demand layer. */
+  hour: number;
+  brigades: {
+    id: string; label: string; profile: Brigade['profile']; profileLabel: string; base: LatLng; position: LatLng;
+    availability: 'free' | 'busy'; availabilityLabel: string; caseId?: string;
+  }[];
+  hospitals: {
+    id: string; label: string; position: LatLng; capabilities: Capability[]; capabilityLabels: string[];
+    load: Load; loadLabel: string;
+  }[];
+  aeds: (Aed & { position: LatLng; openNow: boolean; openLabel: string })[];
+  volunteers: {
+    markerId: string; label: string; labelCode: MessageKey; labelParams: Params; position: LatLng;
+    status: 'available' | 'on_case'; statusLabel: string; caseId?: string;
+  }[];
+  districts: {
+    districtId: string; name: string; centroid: LatLng; expectedCallsPerHour: number; windowCalls: number;
+    synthetic: true; estimate: true;
+  }[];
+}
+
 
 const groupFor = (category: Category): PatientGroup => (
   category === 'child' ? 'child' : category === 'pregnancy' ? 'pregnant' : 'adult'
@@ -410,17 +446,24 @@ export class Cases {
     return this.get(actor, id);
   }
 
+  private decisionSupport(): DecisionSupport {
+    return { decisionSupport: t('label.decision_support', {}, this.lang), decisionSupportCode: 'label.decision_support' };
+  }
+
   async recommendation(actor: Actor, id: string) {
     if (actor.role !== 'dispatcher') forbidden();
     const row = await this.find(id);
     if (row.status === 'closed' || row.lat === null || row.lng === null) conflict('error.case_closed');
     const taken = await this.busyBrigades();
-    return recommendBrigades({
-      category: row.category, priority: row.priority, suspectedArrest: row.suspected_arrest,
-      location: { lat: row.lat, lng: row.lng },
-      freeBrigades: brigades.filter(item => !taken.has(item.id))
-        .map(item => ({ ...item, label: facilityLabel(item.id, item.label, this.lang) })),
-    }, this.lang);
+    return {
+      ...recommendBrigades({
+        category: row.category, priority: row.priority, suspectedArrest: row.suspected_arrest,
+        location: { lat: row.lat, lng: row.lng },
+        freeBrigades: brigades.filter(item => !taken.has(item.id))
+          .map(item => ({ ...item, label: facilityLabel(item.id, item.label, this.lang) })),
+      }, this.lang),
+      ...this.decisionSupport(),
+    };
   }
 
   async hospitalRecommendation(actor: Actor, id: string) {
@@ -428,10 +471,13 @@ export class Cases {
     if (actor.role === 'medic') await this.primaryMedic(actor, id);
     else if (actor.role !== 'dispatcher') forbidden();
     if (row.status === 'closed' || row.lat === null || row.lng === null) conflict('error.case_closed');
-    return recommendHospitals({
-      category: row.category, priority: row.priority, suspectedArrest: row.suspected_arrest,
-      location: { lat: row.lat, lng: row.lng }, hospitals: await this.hospitalList(),
-    }, this.lang);
+    return {
+      ...recommendHospitals({
+        category: row.category, priority: row.priority, suspectedArrest: row.suspected_arrest,
+        location: { lat: row.lat, lng: row.lng }, hospitals: await this.hospitalList(),
+      }, this.lang),
+      ...this.decisionSupport(),
+    };
   }
 
   async dispatch(actor: Actor, id: string, brigadeId: string): Promise<CaseView> {
@@ -773,7 +819,12 @@ export class Cases {
     }
     if (['patient', 'dispatcher', 'medic'].includes(actor.role)) {
       const simulation = this.simulationInfo(row.id);
-      if (simulation && open) view.simulation = simulation;
+      if (simulation && open) {
+        view.simulation = {
+          running: simulation.running, speed: simulation.speed,
+          label: t('label.simulation', {}, this.lang), labelCode: 'label.simulation',
+        };
+      }
     }
   }
 
@@ -794,8 +845,7 @@ export class Cases {
     if (!row || row.status === 'closed' || row.lat === null || row.lng === null) return;
     const positions = await this.all<{ responder: string; lat: number; lng: number }>(
       'SELECT responder, lat, lng FROM positions WHERE case_id = $1', id);
-    const aeds = new Map((await this.all<{ data: Aed }>("SELECT data FROM facilities WHERE kind = 'aed'"))
-      .map(item => [item.data.id, item.data.location]));
+    const aeds = await this.aedLocations();
     const events = await this.all<EventRow>(
       'SELECT actor_id, status, at FROM volunteer_events WHERE case_id = $1 ORDER BY seq', id);
     const ambulances: SimAmbulance[] = positions
@@ -838,6 +888,93 @@ export class Cases {
       ...suggestPrepositioning(at, free, undefined, undefined, this.lang),
       note: t('prepos.note', {}, this.lang), noteCode: 'prepos.note' as const,
     };
+  }
+
+  /** GET /api/map/layers. Labels are localized; volunteers appear only as "Volunteer N" with no identity. */
+  async mapLayers(actor: Actor): Promise<MapLayers> {
+    const now = this.clock();
+    const hour = localHour(now);
+    const layers: MapLayers = {
+      role: actor.role, synthetic: true, label: t('label.fictional', {}, this.lang), labelCode: 'label.fictional', hour,
+      brigades: [], hospitals: [], aeds: [], volunteers: [], districts: [],
+    };
+    if (actor.role === 'dispatcher' || actor.role === 'medic' || actor.role === 'hospital') {
+      const visible = (await this.hospitalList())
+        .filter(item => actor.role !== 'hospital' || item.id === hospitalActorFacility[actor.id]);
+      layers.hospitals = visible.map(item => ({
+        id: item.id, label: item.label, position: latLng(item.location), capabilities: item.capabilities,
+        capabilityLabels: item.capabilities.map(capability => t(`capability.${capability}`, {}, this.lang)),
+        load: item.load, loadLabel: t(`load.${item.load}`, {}, this.lang),
+      }));
+    }
+    if (actor.role === 'dispatcher' || actor.role === 'volunteer') {
+      layers.aeds = (await this.all<{ data: Aed }>("SELECT data FROM facilities WHERE kind = 'aed' ORDER BY id"))
+        .map(({ data }) => {
+          const openNow = isOpenAt(data.hours, now);
+          return {
+            ...localizeAed(data, this.lang), position: latLng(data.location), openNow,
+            openLabel: t(openNow ? 'aed.open_now' : 'aed.closed_now', {}, this.lang),
+          };
+        });
+    }
+    if (actor.role !== 'dispatcher') return layers;
+
+    // Brigades: base, live marker while linked to an open case, availability.
+    const links = await this.all<{ brigade_id: string; case_id: string; is_primary: boolean; lat: number | null; lng: number | null }>(`
+      SELECT cb.brigade_id, cb.case_id, cb.is_primary, p.lat, p.lng FROM case_brigades cb
+      JOIN cases c ON c.id = cb.case_id AND c.status <> 'closed'
+      LEFT JOIN positions p ON p.case_id = cb.case_id
+        AND p.responder = CASE WHEN cb.is_primary THEN 'ambulance' ELSE 'ambulance2' END
+    `);
+    layers.brigades = brigades.map(item => {
+      const link = links.find(entry => entry.brigade_id === item.id);
+      const live = link && link.lat !== null && link.lng !== null ? { lat: link.lat, lng: link.lng } : item.location;
+      const { label, profileLabel } = localizeBrigade(item, this.lang);
+      return {
+        id: item.id, label, profile: item.profile, profileLabel, base: latLng(item.location), position: latLng(live),
+        availability: link ? 'busy' as const : 'free' as const,
+        availabilityLabel: t(link ? 'availability.busy' : 'availability.free', {}, this.lang),
+        ...(link ? { caseId: link.case_id } : {}),
+      };
+    });
+
+    // Active volunteers: verified, certificate valid today, or currently on a case. Ordinal labels, no identity.
+    const pool = await this.all<VolunteerCandidate & { case_id: string | null; role: Assignment | null }>(`
+      SELECT v.actor_id AS id, v.lat, v.lng, v.verified, v.cert_expires AS "certExpires", v.available,
+        a.case_id, a.role FROM volunteers v
+      LEFT JOIN assignments a ON a.actor_id = v.actor_id AND a.active
+      ORDER BY v.actor_id
+    `);
+    const live = new Map((await this.all<PositionRow>(
+      "SELECT responder, lat, lng FROM positions WHERE responder LIKE 'cpr:%' OR responder LIKE 'aed:%'",
+    )).map(item => [item.responder, { lat: item.lat, lng: item.lng }]));
+    const today = localDate(now);
+    const active = pool
+      .filter(item => item.case_id !== null || (item.available && item.verified && item.certExpires >= today))
+      .sort((a, b) => a.id.localeCompare(b.id, 'en', { numeric: true }));
+    layers.volunteers = active.map((item, index) => {
+      const onCase = item.case_id !== null;
+      const position = (onCase && live.get(`${item.role}:${item.id}`)) || { lat: item.lat, lng: item.lng };
+      const labelParams = { n: index + 1 };
+      return {
+        markerId: `vol-${index + 1}`, label: t('map.volunteer', labelParams, this.lang),
+        labelCode: 'map.volunteer' as const, labelParams, position: latLng(position),
+        status: onCase ? 'on_case' as const : 'available' as const,
+        statusLabel: t(onCase ? 'availability.on_case' : 'availability.available', {}, this.lang),
+        ...(onCase && item.case_id ? { caseId: item.case_id } : {}),
+      };
+    });
+
+    layers.districts = demandForHour(hour, undefined, this.lang).map(item => ({
+      districtId: item.districtId, name: item.name, centroid: latLng(item.centroid),
+      expectedCallsPerHour: item.expectedCallsPerHour, windowCalls: item.windowCalls, synthetic: true, estimate: true,
+    }));
+    return layers;
+  }
+
+  private async aedLocations(): Promise<Map<string, Point>> {
+    return new Map((await this.all<{ data: Aed }>("SELECT data FROM facilities WHERE kind = 'aed'"))
+      .map(item => [item.data.id, item.data.location]));
   }
 
   private async historyAccess(actor: Actor, id: string) {
@@ -969,10 +1106,14 @@ export class Cases {
     if (row.hospital_id && ['dispatcher', 'medic', 'hospital'].includes(actor.role)) view.hospitalId = row.hospital_id;
     if (row.status !== 'closed' && actor.role !== 'hospital' && row.lat !== null && row.lng !== null) {
       view.location = { lat: row.lat, lng: row.lng };
+      // Markers per role: everyone (identity free) for patient, dispatcher and medic; the own ambulance for a
+      // driver; the own marker (route via the own AED) for an assigned volunteer; none for an invited volunteer.
       if (['patient', 'dispatcher', 'medic'].includes(actor.role)) {
-        view.responders = await this.responders(row.id);
+        view.responders = await this.responderMarkers(row, view.location);
       } else if (actor.role === 'driver') {
-        view.responders = await this.responders(row.id, link?.primary === false ? 'ambulance2' : 'ambulance');
+        view.responders = await this.responderMarkers(row, view.location, link?.primary === false ? 'ambulance2' : 'ambulance');
+      } else if (actor.role === 'volunteer' && view.volunteer?.state === 'assigned') {
+        view.responders = await this.responderMarkers(row, view.location, `${view.volunteer.assignment}:${actor.id}`);
       }
     }
     if (['dispatcher', 'medic', 'hospital'].includes(actor.role)) await this.addClinical(actor, row, view, link);
@@ -980,11 +1121,37 @@ export class Cases {
     return view;
   }
 
-  private async responders(id: string, only?: string): Promise<PositionRow[]> {
-    const rows = await this.all<PositionRow>(
-      'SELECT responder, lat, lng FROM positions WHERE case_id = $1 AND ($2::text IS NULL OR responder = $2) ORDER BY responder',
-      id, only ?? null);
-    return rows.map(item => ({ responder: item.responder.split(':')[0], lat: item.lat, lng: item.lng }));
+  /**
+   * Live markers with route, ETA and bearing. `only` limits them to one positions.responder key. Volunteers are
+   * numbered by acceptance order; markers never carry an actor id.
+   */
+  private async responderMarkers(row: CaseRow, patient: Point, only?: string): Promise<ResponderMarker[]> {
+    const positions = await this.all<PositionRow>(
+      'SELECT responder, lat, lng FROM positions WHERE case_id = $1 AND ($2::text IS NULL OR responder = $2)',
+      row.id, only ?? null);
+    if (positions.length === 0) return [];
+    const assigned = await this.assignments(row.id);
+    const events = await this.all<EventRow>('SELECT actor_id, status, at FROM volunteer_events WHERE case_id = $1', row.id);
+    const aeds = await this.aedLocations();
+    const crewArrived = row.crew_status === 'arrived' || row.crew_status === 'handover';
+    const markers = positions.map(item => {
+      const [kind, actorId] = item.responder.split(':') as [ResponderKind, string | undefined];
+      const position = { lat: item.lat, lng: item.lng };
+      if (kind === 'ambulance' || kind === 'ambulance2') {
+        return plotResponder({ kind, position, reportedArrival: kind === 'ambulance' && crewArrived }, patient, row.priority, this.lang);
+      }
+      const index = assigned.findIndex(entry => entry.actor_id === actorId);
+      const reported = new Set(events.filter(entry => entry.actor_id === actorId).map(entry => entry.status));
+      const aedId = assigned[index]?.aed_id;
+      return plotResponder({
+        kind, position, ...(index >= 0 ? { ordinal: index + 1 } : {}),
+        ...(kind === 'aed' && aedId && aeds.has(aedId) ? { aed: aeds.get(aedId) } : {}),
+        aedPicked: reported.has('aed_picked'),
+        reportedArrival: kind === 'aed' ? reported.has('aed_arrived') : reported.has('arrived') || reported.has('cpr_started'),
+      }, patient, row.priority, this.lang);
+    });
+    const rank = (marker: ResponderMarker) => (marker.responder === 'ambulance' ? 0 : marker.responder === 'ambulance2' ? 1 : 2);
+    return markers.sort((a, b) => rank(a) - rank(b) || Number(a.labelParams.n ?? 0) - Number(b.labelParams.n ?? 0));
   }
 
   /** Volunteers see only location, category, priority, assignment and AED; never identity or messages. */
@@ -1084,10 +1251,12 @@ export class Cases {
     view.triage = { conscious: row.conscious, breathing: row.breathing, redFlag: row.red_flag };
     if (row.created_offline_at) view.createdOffline = row.created_offline_at;
     if (actor.role === 'dispatcher' && row.cancel_reason) view.cancelReason = row.cancel_reason;
-    view.volunteers = assigned.map(item => {
+    view.volunteers = assigned.map((item, index) => {
       const own = events.filter(event => event.actor_id === item.actor_id);
       return {
         ...(actor.role === 'dispatcher' ? { actorId: item.actor_id } : {}),
+        // Same numbering as the map markers (responders[].markerId), so a list row can highlight its marker.
+        markerId: `${item.role}-${index + 1}`, ordinal: index + 1,
         role: item.role, status: own.at(-1)?.status ?? 'accepted',
         ...(item.aed_id ? { aedId: item.aed_id } : {}),
         events: own.map(event => ({ status: event.status, at: event.at })),

@@ -1,9 +1,9 @@
 import { findDemoRecord } from './demoHistory.js';
-import { DEFAULT_LANG, languages } from './i18n/index.js';
-import { STAGE_LOCATION, volunteerFixtures, type TriageAnswers } from './model.js';
+import { DEFAULT_LANG, languages, t, type Lang, type MessageKey } from './i18n/index.js';
 import { haversineKm, localDate } from './geo.js';
+import { mapConfig, type MapConfig } from './map.js';
 import { encodeQr, type MedicalId } from './medicalId.js';
-import { aeds, brigades } from './model.js';
+import { aeds, brigades, hospitals, STAGE_LOCATION, volunteerFixtures, type TriageAnswers } from './model.js';
 import { suggestPrepositioning } from './prepositioning.js';
 import { selectInvitees } from './responders.js';
 import { ambulanceKmh, MAX_SPEED, MIN_SPEED, volunteerKmh } from './simulation.js';
@@ -89,7 +89,26 @@ function prepositioningHour() {
   return best;
 }
 
-export function demoScenario() {
+/** Opening map view: the stage, every brigade base, hospital and AED (Leaflet `fitBounds(map.bounds)`). */
+export function stageMapConfig(): MapConfig {
+  return mapConfig([
+    STAGE_LOCATION, ...brigades.map(item => item.location), ...hospitals.map(item => item.location),
+    ...aeds.map(item => item.location),
+  ]);
+}
+
+/** Honesty labels every screen needs (rules 6.6, 8.4, 6.5), rendered in the request language with their keys. */
+const LABEL_KEYS = {
+  decisionSupport: 'label.decision_support', fictional: 'label.fictional', simulation: 'label.simulation',
+  estimate: 'label.estimate', routeEstimate: 'label.route_estimate',
+} as const satisfies Record<string, MessageKey>;
+
+export function scenarioLabels(lang: Lang) {
+  return Object.fromEntries(Object.entries(LABEL_KEYS).map(([name, key]) => [name, { text: t(key, {}, lang), textCode: key }])) as
+    Record<keyof typeof LABEL_KEYS, { text: string; textCode: MessageKey }>;
+}
+
+export function demoScenario(lang: Lang = DEFAULT_LANG) {
   const record = findDemoRecord(HISTORY_DEMO_ID);
   const preposition = prepositioningHour();
   const invitees = selectInvitees(
@@ -97,6 +116,9 @@ export function demoScenario() {
   );
   return {
     stageLocation: STAGE_LOCATION,
+    map: stageMapConfig(),
+    synthetic: true as const,
+    labels: scenarioLabels(lang),
     defaultLanguage: DEFAULT_LANG,
     languages,
     actors: SCENARIO_ACTORS,

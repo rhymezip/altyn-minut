@@ -235,6 +235,27 @@ export const en = {
   'error.aed_not_picked': 'Report aed_picked (AED collected) before aed_arrived.',
   'error.crew_status_order': 'Crew status only moves forward: {current} cannot change back to {next}.',
   'error.cancel_reason': 'A cancellation reason of 1 to 280 characters is required.',
+
+  // Map layers, routes and honesty labels (rules 6.6 and 8.4)
+  'marker.ambulance': 'Ambulance',
+  'marker.ambulance2': 'Second ambulance',
+  'marker.volunteer.cpr': 'Volunteer {n} · CPR',
+  'marker.volunteer.aed': 'Volunteer {n} · AED',
+  'map.volunteer': 'Volunteer {n}',
+  'availability.free': 'Free',
+  'availability.busy': 'On a call',
+  'availability.available': 'Ready to help',
+  'availability.on_case': 'On a call',
+  'load.normal': 'Normal load',
+  'load.busy': 'Busy (+5 min)',
+  'load.full': 'Full, not suggested',
+  'aed.open_now': 'Open now',
+  'aed.closed_now': 'Closed now',
+  'label.fictional': 'Fictional demo data',
+  'label.decision_support': 'Decision support only: the system never diagnoses or prescribes; the dispatcher or medical staff confirm every key decision.',
+  'label.simulation': 'Simulation: positions are generated, not real GPS.',
+  'label.estimate': 'Estimate',
+  'label.route_estimate': 'Straight-line route and arrival time: an estimate, not navigation.',
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

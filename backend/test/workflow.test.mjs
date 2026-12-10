@@ -152,7 +152,7 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
     assert.equal(third.data.volunteer.assignment, 'cpr');
     assert.equal((await getCase(volunteer4)).data.volunteer.state, 'released');
     assert.equal((await action('accept', volunteer4)).status, 409);
-    assert.equal((await getCase(volunteer1)).data.responders, undefined);
+    assert.deepEqual((await getCase(volunteer1)).data.responders.map(item => item.markerId), ['cpr-1'], 'only the own marker');
 
     const another = await create(secondPatient, 'main', {
       ...payload, category: 'other', conscious: 'yes', breathing: 'normal', redFlag: 'no',
@@ -176,7 +176,9 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
     assert.equal((await action('location', driver, newPoint)).status, 200);
     const driverView = (await getCase(driver)).data;
     assert.equal(driverView.category, undefined);
-    assert.deepEqual(driverView.responders, [{ responder: 'ambulance', ...newPoint }]);
+    assert.deepEqual(driverView.responders.map(({ responder, lat, lng }) => ({ responder, lat, lng })),
+      [{ responder: 'ambulance', ...newPoint }]);
+    assert.deepEqual(driverView.responders[0].route.at(-1), [payload.location.lat, payload.location.lng], 'driver route ends at the patient');
     patientView = (await getCase(patient)).data;
     assert.ok(patientView.responders.some(item => item.responder === 'ambulance' && item.lat === newPoint.lat));
 

@@ -1,4 +1,4 @@
-import { hasKey, t, type MessageKey, type Params } from './i18n/index.js';
+import { t, type MessageKey, type Params } from './i18n/index.js';
 
 export const roles = ['patient', 'volunteer', 'dispatcher', 'driver', 'medic', 'hospital'] as const;
 export type Role = typeof roles[number];
@@ -171,8 +171,7 @@ export function notFound(): never {
   throw apiError(404, 'NOT_FOUND', 'error.not_found');
 }
 
-/** `message` is a dictionary key; any other text is passed through unlocalized (kept for additive modules). */
-export function conflict(message: MessageKey | (string & {}), params?: Params): never {
-  if (hasKey(message)) throw apiError(409, 'CONFLICT', message, params);
-  throw new ApiError(409, 'CONFLICT', message);
+/** Every conflict message is a dictionary key, so the HTTP layer can render it in the viewer's language. */
+export function conflict(key: MessageKey, params?: Params): never {
+  throw apiError(409, 'CONFLICT', key, params);
 }

@@ -1,0 +1,248 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import test from 'node:test';
+import { Client } from 'pg';
+import { DEFAULT_DATABASE_URL } from '../dist/database.js';
+import { haversineKm } from '../dist/geo.js';
+import { createApp } from '../dist/http.js';
+import { brigades, STAGE_LOCATION } from '../dist/model.js';
+import { suggestPrepositioning } from '../dist/prepositioning.js';
+import { etaMinutes } from '../dist/recommend.js';
+import { ambulanceEta } from '../dist/responders.js';
+import { computeTick } from '../dist/simulation.js';
+
+/** Regression tests for the bugs found in the pre-demo code review; one test per finding. */
+
+const arrest = {
+  category: 'heart', conscious: 'no', breathing: 'no', redFlag: 'unknown', location: STAGE_LOCATION, locationConsent: true,
+};
+
+async function withApp(run, appOptions = {}) {
+  const database = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
+  const admin = new Client({ connectionString: database });
+  await admin.connect();
+  const schema = `test_${randomUUID().replaceAll('-', '')}`;
+  const testDatabase = new URL(database);
+  testDatabase.searchParams.set('options', `-c search_path=${schema}`);
+  let app;
+  try {
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    app = await createApp({ databaseUrl: testDatabase.href, ...appOptions });
+    app.server.listen(0, '127.0.0.1');
+    await once(app.server, 'listening');
+    const address = `http://127.0.0.1:${app.server.address().port}`;
+    const request = async (path, { method = 'GET', token, data, key } = {}) => {
+      const headers = { 'Accept-Language': 'en' };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      if (key) headers['Idempotency-Key'] = key;
+      if (data !== undefined) headers['Content-Type'] = 'application/json';
+      const response = await fetch(address + path, { method, headers, body: data === undefined ? undefined : JSON.stringify(data) });
+      return { status: response.status, data: await response.json() };
+    };
+    const login = async actorId => (await request('/api/demo/session', { method: 'POST', data: { actorId, pin: '2026' } })).data.token;
+    const tokens = {};
+    const token = async actorId => (tokens[actorId] ??= await login(actorId));
+    const create = async (actorId, key, data = arrest) => request('/api/cases', { method: 'POST', token: await token(actorId), key, data });
+    const act = async (actorId, id, name, data) => request(`/api/cases/${id}/${name}`, { method: 'POST', token: await token(actorId), data });
+    const view = async (actorId, id) => request(`/api/cases/${id}`, { token: await token(actorId) });
+    const get = async (actorId, path) => request(path, { token: await token(actorId) });
+    const post = async (actorId, path, data) => request(path, { method: 'POST', token: await token(actorId), data });
+    const auditCount = async (id, action) => Number((await admin.query(
+      `SELECT count(*) AS n FROM ${schema}.audit WHERE case_id = $1 AND action = $2`, [id, action])).rows[0].n);
+    await run({ app, admin, schema, request, login, create, act, view, get, post, auditCount });
+  } finally {
+    await app?.close();
+    await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    await admin.end();
+  }
+}
+
+test('[high] a non-dispatcher calling POST /api/demo/reset gets 403 and running simulations keep running', async () => {
+  await withApp(async ({ create, act, post, app }) => {
+    const id = (await create('patient-1', 'r1')).data.id;
+    await act('dispatcher-1', id, 'dispatch', { brigadeId: 'brigade-1' });
+    assert.equal((await post('dispatcher-1', '/api/demo/simulation', { caseId: id, action: 'start' })).status, 200);
+    for (const actorId of ['patient-1', 'volunteer-1', 'driver-1', 'medic-1', 'hospital-1']) {
+      assert.equal((await post(actorId, '/api/demo/reset', {})).status, 403, actorId);
+    }
+    assert.deepEqual(app.simulator.state(), { running: 1, timer: true }, 'simulation survives forbidden resets');
+  }, { simulation: { tickMs: 1000, timeScale: 1 } });
+});
+
+test('[high] a secondary (dual dispatch) medic gets no vitals, call card or demo history', async () => {
+  await withApp(async ({ create, act, view }) => {
+    const id = (await create('patient-1', 's1')).data.id;
+    await act('dispatcher-1', id, 'dispatch', { brigadeId: 'brigade-1' });
+    await act('dispatcher-1', id, 'dispatch', { brigadeId: 'brigade-5' });
+    await act('medic-1', id, 'vitals', { pulse: 120, notes: 'Synthetic note' });
+    await act('medic-1', id, 'history/confirm', { demoId: 'DEMO-001', consent: true });
+    const primary = (await view('medic-1', id)).data;
+    assert.ok(primary.vitals && primary.callCard && primary.history, 'primary medic reads the clinical slice');
+    const secondary = (await view('medic-5', id)).data;
+    for (const field of ['vitals', 'callCard', 'history', 'medicalId', 'priorityReviewSuggested']) {
+      assert.equal(secondary[field], undefined, `secondary medic must not see ${field}`);
+    }
+    const raw = JSON.stringify(secondary);
+    assert.ok(!raw.includes('Mergen') && !raw.includes('Synthetic note'));
+    assert.equal(secondary.status, 'dispatched', 'the operational view stays');
+    assert.ok(secondary.responders.length > 0);
+  });
+});
+
+test('[medium] GET /api/audit with a malformed caseId is a 400, never a 500', async () => {
+  await withApp(async ({ get }) => {
+    for (const caseId of ['-'.repeat(36), 'a'.repeat(36), '00000000-0000-0000-0000-00000000000g', randomUUID().toUpperCase()]) {
+      assert.equal((await get('dispatcher-1', `/api/audit?caseId=${caseId}`)).status, 400, caseId);
+    }
+    assert.equal((await get('dispatcher-1', `/api/audit?caseId=${randomUUID()}`)).status, 200);
+  });
+});
+
+test('[medium] GET /api/audit keeps the newest 1000 entries (oldest first) and says when it truncated', async () => {
+  await withApp(async ({ get, admin, schema }) => {
+    await admin.query(`
+      INSERT INTO ${schema}.audit (case_id, actor_id, action, created_at)
+      SELECT NULL, 'hospital-1', 'capabilities', to_char(timestamp '2026-12-14' + n * interval '1 second', 'YYYY-MM-DD"T"HH24:MI:SS.000"Z"')
+      FROM generate_series(1, 1005) AS n`);
+    const log = (await get('dispatcher-1', '/api/audit')).data;
+    assert.equal(log.truncated, true);
+    assert.equal(log.entries.length, 1000);
+    assert.equal(log.entries.at(-1).at, '2026-12-14T00:16:45.000Z', 'the newest entry is kept');
+    assert.ok(log.entries[0].seq < log.entries.at(-1).seq, 'chronological order');
+    await admin.query(`DELETE FROM ${schema}.audit WHERE seq > 10`);
+    assert.equal((await get('dispatcher-1', '/api/audit')).data.truncated, false);
+  });
+});
+
+test('[medium] crew status only moves forward; repeating it is a no-op without audit noise', async () => {
+  await withApp(async ({ create, act, auditCount }) => {
+    const id = (await create('patient-1', 'c1')).data.id;
+    await act('dispatcher-1', id, 'dispatch', { brigadeId: 'brigade-1' });
+    assert.equal((await act('driver-1', id, 'crew-status', { status: 'arrived' })).status, 200);
+    assert.equal((await act('driver-1', id, 'crew-status', { status: 'arrived' })).status, 200, 'double tap');
+    assert.equal(await auditCount(id, 'crew_status'), 1);
+    const back = await act('medic-1', id, 'crew-status', { status: 'en_route' });
+    assert.equal(back.status, 409);
+    assert.equal(back.data.error.messageKey, 'error.crew_status_order');
+    assert.deepEqual(back.data.error.params, { current: 'arrived', next: 'en_route' });
+    assert.equal((await act('medic-1', id, 'crew-status', { status: 'handover' })).data.crewStatus, 'handover');
+    assert.equal((await act('driver-1', id, 'crew-status', { status: 'arrived' })).status, 409);
+  });
+});
+
+test('[medium] volunteer status: repeats are no-ops and aed_arrived needs aed_picked first', async () => {
+  await withApp(async ({ create, act, auditCount }) => {
+    const id = (await create('patient-1', 'v1')).data.id;
+    await act('volunteer-1', id, 'accept');
+    assert.equal((await act('volunteer-2', id, 'accept')).data.volunteer.assignment, 'aed');
+    await act('volunteer-1', id, 'volunteer-status', { status: 'arrived' });
+    await act('volunteer-1', id, 'volunteer-status', { status: 'arrived' });
+    assert.equal(await auditCount(id, 'volunteer_status'), 1, 'a retry writes no second audit entry');
+    const early = await act('volunteer-2', id, 'volunteer-status', { status: 'aed_arrived' });
+    assert.equal(early.status, 409);
+    assert.equal(early.data.error.messageKey, 'error.aed_not_picked');
+    assert.equal((await act('volunteer-2', id, 'volunteer-status', { status: 'aed_picked' })).status, 200);
+    assert.equal((await act('volunteer-2', id, 'volunteer-status', { status: 'aed_arrived' })).data.volunteer.status, 'aed_arrived');
+  });
+});
+
+test('[medium] no volunteer joins after the hospital is ready or the crew handed over; waiting invitees are released', async () => {
+  await withApp(async ({ create, act, view }) => {
+    const id = (await create('patient-1', 'a1')).data.id;
+    await act('dispatcher-1', id, 'dispatch', { brigadeId: 'brigade-1' });
+    await act('medic-1', id, 'pre-alert', { hospitalId: 'hospital-1' });
+    await act('hospital-1', id, 'ready');
+    const late = await act('volunteer-1', id, 'accept');
+    assert.equal(late.status, 409);
+    assert.equal(late.data.error.messageKey, 'error.volunteers_released');
+    assert.equal((await view('volunteer-4', id)).data.volunteer.state, 'released');
+    assert.equal((await view('volunteer-4', id)).data.location, undefined, 'a released volunteer loses the location');
+
+    const second = (await create('patient-2', 'a2')).data.id;
+    await act('dispatcher-1', second, 'dispatch', { brigadeId: 'brigade-2' });
+    await act('driver-2', second, 'crew-status', { status: 'handover' });
+    assert.equal((await act('volunteer-1', second, 'accept')).data.error.messageKey, 'error.volunteers_released');
+  });
+});
+
+test('[low] declining after the case closed changes nothing and writes no audit entry', async () => {
+  await withApp(async ({ create, act, auditCount }) => {
+    const id = (await create('patient-1', 'd1')).data.id;
+    await act('dispatcher-1', id, 'cancel', { reason: 'test' });
+    assert.deepEqual((await act('volunteer-3', id, 'decline')).data, { id, declined: true });
+    assert.equal(await auditCount(id, 'decline'), 0);
+  });
+});
+
+test('[low] cancel needs a real reason: blank is rejected, surrounding spaces are trimmed', async () => {
+  await withApp(async ({ create, act }) => {
+    const id = (await create('patient-1', 'x1')).data.id;
+    for (const reason of ['   ', '', 'x'.repeat(281)]) {
+      const refused = await act('dispatcher-1', id, 'cancel', { reason });
+      assert.equal(refused.status, 400, JSON.stringify(reason));
+      assert.equal(refused.data.error.messageKey, 'error.cancel_reason');
+    }
+    assert.equal((await act('dispatcher-1', id, 'cancel', { reason: '  false alarm  ' })).data.cancelReason, 'false alarm');
+  });
+});
+
+test('[medium] a login loop on one device evicts only that actor\'s oldest sessions', async () => {
+  await withApp(async ({ request, login }) => {
+    const other = await login('dispatcher-1');
+    const loop = [];
+    for (let index = 0; index < 25; index++) loop.push(await login('patient-1'));
+    const status = async token => (await request('/api/cases', { token })).status;
+    assert.equal(await status(loop[0]), 401, 'oldest patient session evicted');
+    assert.equal(await status(loop[4]), 401);
+    assert.equal(await status(loop[5]), 200, 'the newest 20 stay');
+    assert.equal(await status(loop.at(-1)), 200);
+    assert.equal(await status(other), 200, 'other devices are untouched');
+  });
+});
+
+test('[low] volunteer order is acceptance order and stays stable after a debrief (no ctid ordering)', async () => {
+  await withApp(async ({ create, act, view }) => {
+    const id = (await create('patient-1', 'o1')).data.id;
+    await act('volunteer-1', id, 'accept');
+    await act('volunteer-2', id, 'accept');
+    await act('volunteer-3', id, 'accept');
+    await act('dispatcher-1', id, 'cancel', { reason: 'test' });
+    await act('volunteer-1', id, 'debrief', { wellbeing: 'ok' });
+    const listed = (await view('dispatcher-1', id)).data.volunteers;
+    assert.deepEqual(listed.map(item => [item.actorId, item.role]),
+      [['volunteer-1', 'cpr'], ['volunteer-2', 'aed'], ['volunteer-3', 'cpr']]);
+  });
+});
+
+test('[low] simulator forgets a case once it is closed (no stale run entries)', async () => {
+  await withApp(async ({ create, act, post, app }) => {
+    const id = (await create('patient-1', 'g1')).data.id;
+    await act('dispatcher-1', id, 'dispatch', { brigadeId: 'brigade-1' });
+    await post('dispatcher-1', '/api/demo/simulation', { caseId: id, action: 'start' });
+    assert.ok(app.simulator.info(id));
+    await act('dispatcher-1', id, 'cancel', { reason: 'test' });
+    const end = Date.now() + 5000;
+    while (app.simulator.info(id) && Date.now() < end) await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(app.simulator.info(id), undefined);
+    assert.deepEqual(app.simulator.state(), { running: 0, timer: false });
+  }, { simulation: { tickMs: 20, timeScale: 1 } });
+});
+
+test('[low] ETAs use the concept speeds everywhere: 45 km/h for P1, 35 km/h otherwise, one haversine', () => {
+  const base = brigades[0].location;
+  const km = haversineKm(base, STAGE_LOCATION);
+  assert.ok(Math.abs(ambulanceEta([base], STAGE_LOCATION, 'P1') - km * 1.35 / 45 * 60) < 1e-9);
+  assert.ok(Math.abs(ambulanceEta([base], STAGE_LOCATION, 'P2') - km * 1.35 / 35 * 60) < 1e-9, 'AED rule follows the priority');
+  assert.equal(etaMinutes(base, STAGE_LOCATION, 'P1'), ambulanceEta([base], STAGE_LOCATION, 'P1'), 'recommendation and AED rule agree');
+  const move = suggestPrepositioning(15, brigades).suggestions[0];
+  assert.ok(move.estimatedMinutes > move.distanceKm * 1.35 / 45 * 60, 'a repositioning drive is not a P1 run');
+});
+
+test('[low] simulator never posts aed_arrived without aed_picked, even for a runner without an AED point', () => {
+  const tick = computeTick({
+    patient: STAGE_LOCATION, priority: 'P1', dispatched: true, crewStatus: 'arrived', ambulances: [],
+    volunteers: [{ actorId: 'volunteer-2', role: 'aed', position: { lat: 37.939, lng: 58.396 }, events: [] }], seconds: 3600,
+  });
+  assert.deepEqual(tick.volunteerStatuses.map(item => item.status), ['en_route', 'aed_picked', 'aed_arrived']);
+});

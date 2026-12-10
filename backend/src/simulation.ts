@@ -1,4 +1,4 @@
-import { haversineKm, ROAD_FACTOR, WALKING_KMH } from './geo.js';
+import { ambulanceKmhFor, haversineKm, ROAD_FACTOR, WALKING_KMH } from './geo.js';
 import type { Point, Priority } from './model.js';
 
 /**
@@ -9,7 +9,7 @@ export const MIN_SPEED = 1;
 export const MAX_SPEED = 20;
 
 /** Straight-line km/h that matches the ETA estimate (road factor applied to 45 km/h P1, 35 km/h otherwise). */
-export const ambulanceKmh = (priority: Priority) => (priority === 'P1' ? 45 : 35) / ROAD_FACTOR;
+export const ambulanceKmh = (priority: Priority) => ambulanceKmhFor(priority) / ROAD_FACTOR;
 export const volunteerKmh = WALKING_KMH;
 
 export interface StepResult { point: Point; remaining: Point[]; reached: number }
@@ -106,7 +106,10 @@ export function computeTick(input: SimInput): SimOutput {
     out.moves.push({ responder: `${volunteer.role}:${volunteer.actorId}`, point: step.point });
     if (volunteer.role === 'aed') {
       if (pickUp && step.reached >= 1) post('aed_picked');
-      if (step.remaining.length === 0) post('aed_arrived');
+      if (step.remaining.length === 0) {
+        post('aed_picked'); // no-op when already picked; keeps aed_arrived valid even without an AED point
+        post('aed_arrived');
+      }
     } else if (step.remaining.length === 0) {
       post('arrived');
       post('cpr_started');

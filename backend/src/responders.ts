@@ -1,5 +1,5 @@
 import { ambulanceMinutes, distanceMeters, haversineKm, isOpenAt, walkingMinutes } from './geo.js';
-import type { Aed, Point } from './model.js';
+import type { Aed, Point, Priority } from './model.js';
 
 export const INVITE_RADIUS_M = 800;
 export const MAX_INVITES = 4;
@@ -25,10 +25,10 @@ export function selectInvitees(candidates: VolunteerCandidate[], patient: Point,
     .slice(0, MAX_INVITES);
 }
 
-/** Minutes until an ambulance reaches the patient, from the nearest of the given start points. */
-export function ambulanceEta(starts: Point[], patient: Point): number {
+/** Minutes until an ambulance reaches the patient, from the nearest of the given start points (priority speed). */
+export function ambulanceEta(starts: Point[], patient: Point, priority: Priority): number {
   if (starts.length === 0) return Number.POSITIVE_INFINITY;
-  return Math.min(...starts.map(start => ambulanceMinutes(haversineKm(start, patient))));
+  return Math.min(...starts.map(start => ambulanceMinutes(haversineKm(start, patient), priority)));
 }
 
 export interface AedPlan { aed: Aed; walkMinutes: number; gainMinutes: number }

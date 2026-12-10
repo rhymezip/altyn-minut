@@ -150,7 +150,7 @@ export const ru: Dictionary = {
   'volunteer.role.cpr': 'Идите прямо к пациенту и начните СЛР.',
   'volunteer.role.aed': 'Возьмите АНД ({aed}) и принесите его пациенту.',
   'volunteer.thanks': 'Спасибо за отклик. Каждая сэкономленная вами минута важна.',
-  'volunteer.released': 'Спасибо за отклик. Каждая сэкономленная вами минута важна.',
+  'volunteer.released': 'Спасибо. На этот вызов идёт достаточно волонтёров, вы свободны.',
   'volunteer.support_contact': 'Линия психологической поддержки: +993 00 000000 (временный номер, проверьте перед реальным использованием)',
   'support.stage.accepted': 'К вам идёт волонтёр, оказывающий первую помощь.',
   'support.stage.en_route': 'Волонтёр уже в пути.',
@@ -219,4 +219,9 @@ export const ru: Dictionary = {
   'prepos.district.district-west': 'Демо-Запад',
   'prepos.district.district-market': 'Демо-Рынок',
   'prepos.reason': 'В районе {district} около {hour}:00 ожидается примерно {calls} вызовов в час, а свободной бригады в радиусе {coverage} км нет. {brigade} — ближайшая свободная бригада ({km} км, около {minutes} мин, оценка).',
+  // Case state rules
+  'error.volunteers_released': 'Бригада приняла пациента, волонтёры для этого вызова больше не нужны.',
+  'error.aed_not_picked': 'Сначала сообщите aed_picked (АНД взят), затем aed_arrived.',
+  'error.crew_status_order': 'Статус бригады меняется только вперёд: с {current} нельзя вернуться на {next}.',
+  'error.cancel_reason': 'Нужна причина отмены длиной от 1 до 280 символов.',
 };

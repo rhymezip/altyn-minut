@@ -1,8 +1,10 @@
-import type { Hours, Point } from './model.js';
+import type { Hours, Point, Priority } from './model.js';
 
 export const TIME_ZONE = 'Asia/Ashgabat';
 export const WALKING_KMH = 7;
-export const AMBULANCE_KMH = 45;
+/** Concept "Brigade recommendation": road time = straight line x 1.35 at 45 km/h (P1) or 35 km/h (P2, P3). */
+export const SPEED_P1_KMH = 45;
+export const SPEED_OTHER_KMH = 35;
 export const ROAD_FACTOR = 1.35;
 
 export function haversineKm(a: Point, b: Point): number {
@@ -17,8 +19,18 @@ export const distanceMeters = (a: Point, b: Point) => Math.round(haversineKm(a, 
 
 export const walkingMinutes = (km: number) => km / WALKING_KMH * 60;
 
-/** Straight-line distance inflated by a road factor, driven at ambulance speed. */
-export const ambulanceMinutes = (km: number) => km * ROAD_FACTOR / AMBULANCE_KMH * 60;
+export const ambulanceKmhFor = (priority: Priority) => (priority === 'P1' ? SPEED_P1_KMH : SPEED_OTHER_KMH);
+
+/** Straight-line distance inflated by the road factor, driven at the priority's ambulance speed (estimate). */
+export const ambulanceMinutes = (km: number, priority: Priority) => km * ROAD_FACTOR / ambulanceKmhFor(priority) * 60;
+
+/** Initial great-circle bearing from a to b in whole degrees (0 = north, 90 = east). */
+export function bearingDegrees(a: Point, b: Point): number {
+  const rad = (degrees: number) => degrees * Math.PI / 180;
+  const y = Math.sin(rad(b.lng - a.lng)) * Math.cos(rad(b.lat));
+  const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng));
+  return (Math.round(Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+}
 
 function zonedParts(now: Date) {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', {

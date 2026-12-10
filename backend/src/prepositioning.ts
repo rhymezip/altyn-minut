@@ -120,7 +120,8 @@ export function suggestPrepositioning(
       const { brigade, km } = near[0];
       pool.splice(pool.indexOf(brigade), 1);
       coveredBy = brigade.id;
-      const estimatedMinutes = round(ambulanceMinutes(km));
+      // A repositioning drive is not an emergency run: the non-P1 speed applies.
+      const estimatedMinutes = round(ambulanceMinutes(km, 'P3'));
       note = 'move';
       const reasonParams = {
         district: item.name, calls: item.expectedCallsPerHour, hour: String(hour).padStart(2, '0'), coverage: coverageKm,

@@ -1,23 +1,14 @@
 import { DEFAULT_LANG, t, type Lang, type MessageKey, type Params } from './i18n/index.js';
+import { ambulanceMinutes, haversineKm } from './geo.js';
 import type { Capability, Category, Load, Point, Priority, Profile } from './model.js';
 
-export const ROAD_FACTOR = 1.35;
-export const SPEED_P1_KMH = 45;
-export const SPEED_OTHER_KMH = 35;
+export { ROAD_FACTOR, SPEED_OTHER_KMH, SPEED_P1_KMH } from './geo.js';
 export const BUSY_PENALTY_MIN = 5;
 export const DUAL_DISPATCH_GAP_MIN = 5;
 
-export function haversineKm(a: Point, b: Point): number {
-  const rad = (degrees: number) => degrees * Math.PI / 180;
-  const h = Math.sin(rad(b.lat - a.lat) / 2) ** 2
-    + Math.cos(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.sin(rad(b.lng - a.lng) / 2) ** 2;
-  return 2 * 6371 * Math.asin(Math.min(1, Math.sqrt(h)));
-}
-
 /** Estimated road time in minutes (unrounded): straight line x 1.35 at 45 km/h (P1) or 35 km/h. */
 export function etaMinutes(from: Point, to: Point, priority: Priority): number {
-  const speed = priority === 'P1' ? SPEED_P1_KMH : SPEED_OTHER_KMH;
-  return haversineKm(from, to) * ROAD_FACTOR / speed * 60;
+  return ambulanceMinutes(haversineKm(from, to), priority);
 }
 
 export function neededProfile(category: Category, suspectedArrest: boolean): Profile {

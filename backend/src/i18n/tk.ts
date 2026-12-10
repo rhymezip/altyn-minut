@@ -150,7 +150,7 @@ export const tk: Dictionary = {
   'volunteer.role.cpr': 'Göni näsagyň ýanyna baryp, ýürek massažyny (CPR) başlaň.',
   'volunteer.role.aed': 'AED alyň ({aed}), soň ony näsagyň ýanyna getiriň.',
   'volunteer.thanks': 'Kömek üçin sag boluň. Tygşytlan her minut möhümdir.',
-  'volunteer.released': 'Kömek üçin sag boluň. Tygşytlan her minut möhümdir.',
+  'volunteer.released': 'Sag boluň. Bu çagyryşa ýeterlik meýletinçi barýar, siz boşadyldyňyz.',
   'volunteer.support_contact': 'Psihologik goldaw liniýasy: +993 00 000000 (wagtlaýyn san, hakyky ulanmazdan öň barlaň)',
   'support.stage.accepted': 'Meýletin kömekçi size tarap barýar.',
   'support.stage.en_route': 'Meýletin kömekçi ýolda.',
@@ -219,4 +219,9 @@ export const tk: Dictionary = {
   'prepos.district.district-west': 'Demo Günbatar',
   'prepos.district.district-market': 'Demo Bazar',
   'prepos.reason': '{district} etrabynda sagat {hour}:00 töweregi her sagatda takmynan {calls} çagyryş garaşylýar we {coverage} km içinde boş brigada ýok. {brigade} iň ýakyn boş brigada ({km} km, takmynan {minutes} min, bahalandyryş).',
+  // Case state rules
+  'error.volunteers_released': 'Brigada näsagy kabul etdi, bu çagyryş üçin meýletinçiler indi gerek däl.',
+  'error.aed_not_picked': 'aed_arrived-dan öň aed_picked (AED alyndy) habar beriň.',
+  'error.crew_status_order': 'Brigadanyň ýagdaýy diňe öňe gidýär: {current} ýagdaýyndan {next} ýagdaýyna gaýdyp bolmaýar.',
+  'error.cancel_reason': 'Ýatyrmagyň 1-den 280 belgä çenli sebäbi zerur.',
 };

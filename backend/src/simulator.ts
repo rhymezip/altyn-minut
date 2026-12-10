@@ -28,7 +28,7 @@ export class Simulator {
     this.timeScale = options.timeScale ?? 1;
   }
 
-  /** Case-level view flag for dispatcher, patient and medic. Entries persist (running false) until reset or close. */
+  /** Case-level view flag for dispatcher, patient and medic. Finished runs stay (running false) until the case closes or reset. */
   info = (id: string): SimulationInfo | undefined => this.runs.get(id);
 
   start(id: string, speed: number) {
@@ -74,7 +74,9 @@ export class Simulator {
     for (const [id, run] of [...this.runs]) {
       if (this.disposed || !run.running) continue;
       try {
-        if (!await this.tick(id)) this.stop(id);
+        const result = await this.tick(id);
+        if (result === 'gone') this.runs.delete(id);
+        if (result !== 'running') this.stop(id);
       } catch (error) {
         console.error('Demo simulation stopped after an error:', error);
         this.stop(id);
@@ -82,13 +84,16 @@ export class Simulator {
     }
   }
 
-  /** Returns false when the case's simulation is over (closed, gone or everyone arrived). */
-  private async tick(id: string): Promise<boolean> {
+  /**
+   * 'running' keeps going; 'finished' (everyone arrived) keeps the entry so views still say "simulation";
+   * 'gone' (case closed, cancelled or deleted) drops the entry, since closed views never show it.
+   */
+  private async tick(id: string): Promise<'running' | 'finished' | 'gone'> {
     const run = this.runs.get(id);
-    if (!run?.running) return false;
-    const keepGoing = await this.write(async cases => {
+    if (!run?.running) return 'finished';
+    const outcome = await this.write(async (cases): Promise<'running' | 'finished' | 'gone'> => {
       const snapshot = await cases.simulationSnapshot(id);
-      if (!snapshot) return false;
+      if (!snapshot) return 'gone';
       const result = computeTick({ ...snapshot, seconds: this.tickMs / 1000 * this.timeScale * run.speed });
       for (const move of result.moves) await cases.simulationMove(id, move.responder, move.point);
       for (const item of result.volunteerStatuses) {
@@ -99,10 +104,10 @@ export class Simulator {
         const crew: Actor = { id: brigade.crew.driver, role: 'driver' };
         await cases.crewStatus(crew, id, result.crewStatus);
       }
-      return !result.finished;
+      return result.finished ? 'finished' : 'running';
     });
     this.publish();
     // Re-check: a stop or reset may have happened while the transaction ran.
-    return keepGoing && run.running;
+    return outcome === 'running' && !run.running ? 'finished' : outcome;
   }
 }

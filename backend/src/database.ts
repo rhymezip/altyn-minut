@@ -164,6 +164,11 @@ const migrations = [
       updated_at TEXT NOT NULL
     );
   `,
+  // Acceptance order of volunteers: the map labels them "Volunteer 1, 2, 3" and lists keep a stable order.
+  // Existing rows are numbered in their current physical order.
+  `
+    ALTER TABLE assignments ADD COLUMN IF NOT EXISTS seq BIGINT GENERATED ALWAYS AS IDENTITY;
+  `,
 ];
 
 /** Idempotent fixture upsert: changed fixtures reach existing databases. */

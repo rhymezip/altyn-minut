@@ -20,9 +20,14 @@ import { triage } from './triage.js';
 const MAX_BODY_BYTES = 8 * 1024;
 const TOKEN_LIFETIME = 12 * 60 * 60 * 1000;
 const DEMO_PIN = '2026';
-const CASE_PATH = /^\/api\/cases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/(accept|decline|dispatch|location|pre-alert|ready|close|cancel|worsened|messages|volunteer-status|crew-status|debrief|recommendation|hospital-recommendation|vitals|priority|history\/search|history\/confirm|history\/share|family-notification|medical-id))?$/;
+const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
+const UUID_PATTERN = new RegExp(`^${UUID}$`);
+const CASE_PATH = new RegExp(`^/api/cases/(${UUID})(?:/(accept|decline|dispatch|location|pre-alert|ready|close|cancel|worsened|messages|volunteer-status|crew-status|debrief|recommendation|hospital-recommendation|vitals|priority|history/search|history/confirm|history/share|family-notification|medical-id))?$`);
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+const MAX_SESSIONS = 1000;
+/** A login loop on one device evicts that actor's oldest sessions instead of locking every other device out. */
+const MAX_SESSIONS_PER_ACTOR = 20;
 
 type JsonObject = Record<string, unknown>;
 type Session = { actor: Actor; expiresAt: number; lang?: Lang };
@@ -202,6 +207,13 @@ function smsCode(data: JsonObject, lang: Lang) {
     priority: result.priority, suspectedArrest: result.suspectedArrest, triageReason: result.reason,
     triageReasonCode: result.reasonCode, triageReasonFactors: result.reasonFactors,
   };
+}
+
+/** Trimmed free-text reason (priority override, cancel): 1 to 280 characters after trimming. */
+function reasonText(data: JsonObject, key: MessageKey): string {
+  const reason = typeof data.reason === 'string' ? data.reason.trim() : '';
+  if (reason.length === 0 || reason.length > 280) invalid(key);
+  return reason;
 }
 
 function requiredString(data: JsonObject, key: string): string {
@@ -454,7 +466,10 @@ export async function createApp(options: { databaseUrl: string; origins?: string
       if (data.lang !== undefined && !isLang(data.lang)) invalid('error.lang', { allowed: languages.join(', ') });
       const actor = await readAny(cases => cases.actor(actorId));
       if (!validPin(pin) || !actor) unauthenticated('error.invalid_credentials');
-      if (sessions.size >= 1000) throw apiError(503, 'SESSION_LIMIT', 'error.session_limit');
+      const own = [...sessions].filter(([, item]) => item.actor.id === actor.id);
+      // Map iteration order is insertion order, so the first entries are the oldest sessions.
+      for (const [stale] of own.slice(0, Math.max(0, own.length - MAX_SESSIONS_PER_ACTOR + 1))) sessions.delete(stale);
+      if (sessions.size >= MAX_SESSIONS) throw apiError(503, 'SESSION_LIMIT', 'error.session_limit');
       const token = randomBytes(32).toString('base64url');
       const lang = data.lang as Lang | undefined;
       sessions.set(token, { actor, expiresAt: Date.now() + TOKEN_LIFETIME, ...(lang ? { lang } : {}) });
@@ -481,14 +496,16 @@ export async function createApp(options: { databaseUrl: string; origins?: string
       return;
     }
     if (method === 'GET' && pathname === '/api/audit') {
-      const caseId = new URL(request.url ?? '/', 'http://localhost').searchParams.get('caseId') ?? undefined;
-      if (caseId !== undefined && !/^[a-f0-9-]{36}$/.test(caseId)) invalid('error.case_id');
+      const caseId = url.searchParams.get('caseId') ?? undefined;
+      if (caseId !== undefined && !UUID_PATTERN.test(caseId)) invalid('error.case_id');
       send(response, 200, await read(cases => cases.auditLog(actor, caseId)));
       return;
     }
     if (method === 'POST' && pathname === '/api/demo/reset') {
       fields(await body(request), []);
       if (process.env.DEMO_RESET === '0') throw apiError(403, 'FORBIDDEN', 'error.reset_disabled');
+      // Role check first: a non-dispatcher must not be able to stop running simulations.
+      if (actor.role !== 'dispatcher') throw apiError(403, 'FORBIDDEN', 'error.forbidden');
       sim.stopAll();
       send(response, 200, await write(cases => cases.reset(actor)));
       void publishAll();
@@ -499,7 +516,7 @@ export async function createApp(options: { databaseUrl: string; origins?: string
       fields(data, ['caseId', 'action', 'speed']);
       if (process.env.DEMO_SIMULATION === '0') throw apiError(403, 'FORBIDDEN', 'error.simulation_disabled');
       const caseId = requiredString(data, 'caseId');
-      if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(caseId)) invalid('error.case_id');
+      if (!UUID_PATTERN.test(caseId)) invalid('error.case_id');
       const action = choice(data, 'action', ['start', 'stop'] as const);
       const speed = ranged(data, 'speed', MIN_SPEED, MAX_SPEED) ?? 1;
       await write(cases => cases.simulationControl(actor, caseId, action, speed));
@@ -510,7 +527,7 @@ export async function createApp(options: { databaseUrl: string; origins?: string
       return;
     }
     if (method === 'GET' && pathname === '/api/prepositioning') {
-      const raw = new URL(request.url ?? '/', 'http://localhost').searchParams.get('hour');
+      const raw = url.searchParams.get('hour');
       if (raw !== null && !/^(?:[0-9]|1[0-9]|2[0-3])$/.test(raw)) invalid('error.hour');
       send(response, 200, await read(cases => cases.prepositioning(actor, raw === null ? undefined : Number(raw))));
       return;
@@ -584,7 +601,7 @@ export async function createApp(options: { databaseUrl: string; origins?: string
           return cases.decline(actor, id);
         case 'cancel':
           fields(data, ['reason']);
-          return cases.cancel(actor, id, requiredString(data, 'reason'));
+          return cases.cancel(actor, id, reasonText(data, 'error.cancel_reason'));
         case 'worsened':
           fields(data, []);
           return cases.worsened(actor, id);
@@ -620,10 +637,8 @@ export async function createApp(options: { databaseUrl: string; origins?: string
         case 'priority': {
           fields(data, ['priority', 'reason']);
           const priority = priorities.find(item => item === data.priority);
-          const reason = typeof data.reason === 'string' ? data.reason.trim() : '';
           if (!priority) invalid('error.priority_choice');
-          if (reason.length === 0 || reason.length > 280) invalid('error.priority_reason');
-          return cases.setPriority(actor, id, priority, reason);
+          return cases.setPriority(actor, id, priority, reasonText(data, 'error.priority_reason'));
         }
         case 'history/search':
           fields(data, ['firstName', 'lastName']);

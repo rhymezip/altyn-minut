@@ -157,7 +157,7 @@ export const en = {
   'volunteer.role.cpr': 'Go straight to the patient and start CPR.',
   'volunteer.role.aed': 'Pick up the AED ({aed}), then bring it to the patient.',
   'volunteer.thanks': 'Thank you for responding. Every minute you saved counts.',
-  'volunteer.released': 'Thank you for responding. Every minute you saved counts.',
+  'volunteer.released': 'Thank you. Enough volunteers are responding, so you are released from this call.',
   'volunteer.support_contact': 'Psychological support line: +993 00 000000 (placeholder, verify before real use)',
   'support.stage.accepted': 'A volunteer first responder is coming to you.',
   'support.stage.en_route': 'A volunteer first responder is on the way.',
@@ -229,6 +229,12 @@ export const en = {
   'prepos.district.district-west': 'Demo West',
   'prepos.district.district-market': 'Demo Market',
   'prepos.reason': '{district} expects about {calls} calls per hour around {hour}:00 and no free brigade waits within {coverage} km. {brigade} is the nearest free brigade ({km} km, about {minutes} min, estimate).',
+
+  // Case state rules
+  'error.volunteers_released': 'The crew has taken over; volunteers are no longer needed for this call.',
+  'error.aed_not_picked': 'Report aed_picked (AED collected) before aed_arrived.',
+  'error.crew_status_order': 'Crew status only moves forward: {current} cannot change back to {next}.',
+  'error.cancel_reason': 'A cancellation reason of 1 to 280 characters is required.',
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

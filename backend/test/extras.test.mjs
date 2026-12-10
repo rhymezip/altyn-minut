@@ -518,7 +518,7 @@ test('feature texts are localized: medical ID errors, QR note, pre-positioning, 
   });
 });
 
-test('migration 4 upgrades a version 3 database and re-seeds changed fixtures; a fresh schema reaches version 4', async () => {
+test('migrations 4 and 5 upgrade a version 3 database and re-seed changed fixtures; a fresh schema reaches version 5', async () => {
   const database = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
   const admin = new Client({ connectionString: database });
   await admin.connect();
@@ -530,14 +530,19 @@ test('migration 4 upgrades a version 3 database and re-seeds changed fixtures; a
     const first = await createApp({ databaseUrl: url.href });
     await first.close();
     const versions = async () => (await admin.query(`SELECT version FROM ${schema}.schema_versions ORDER BY version`)).rows.map(row => row.version);
-    assert.deepEqual(await versions(), [1, 2, 3, 4], 'fresh database');
-    // Rewind to the state of the version 3 dev database: no medical_ids table, old volunteer coordinates.
+    assert.deepEqual(await versions(), [1, 2, 3, 4, 5], 'fresh database');
+    // Rewind to the state of the version 3 dev database: no medical_ids table, no assignment order column,
+    // old volunteer coordinates.
     await admin.query(`DROP TABLE ${schema}.medical_ids`);
-    await admin.query(`DELETE FROM ${schema}.schema_versions WHERE version = 4`);
+    await admin.query(`ALTER TABLE ${schema}.assignments DROP COLUMN seq`);
+    await admin.query(`DELETE FROM ${schema}.schema_versions WHERE version >= 4`);
     await admin.query(`UPDATE ${schema}.volunteers SET lat = 37.0, lng = 58.0 WHERE actor_id = 'volunteer-1'`);
     const second = await createApp({ databaseUrl: url.href });
     await second.close();
-    assert.deepEqual(await versions(), [1, 2, 3, 4], 'upgraded database');
+    assert.deepEqual(await versions(), [1, 2, 3, 4, 5], 'upgraded database');
+    const column = await admin.query(
+      `SELECT 1 FROM information_schema.columns WHERE table_schema = $1 AND table_name = 'assignments' AND column_name = 'seq'`, [schema]);
+    assert.equal(column.rowCount, 1, 'assignment order column added');
     assert.equal((await admin.query(`SELECT count(*)::int AS n FROM ${schema}.medical_ids`)).rows[0].n, 0);
     const volunteer = (await admin.query(`SELECT lat FROM ${schema}.volunteers WHERE actor_id = 'volunteer-1'`)).rows[0];
     assert.equal(volunteer.lat, volunteerFixtures[0].lat);

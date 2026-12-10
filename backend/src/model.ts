@@ -1,3 +1,5 @@
+import { hasKey, t, type MessageKey, type Params } from './i18n/index.js';
+
 export const roles = ['patient', 'volunteer', 'dispatcher', 'driver', 'medic', 'hospital'] as const;
 export type Role = typeof roles[number];
 export type Actor = { id: string; role: Role };
@@ -110,18 +112,25 @@ export const aeds: Aed[] = [
   },
 ];
 
+/**
+ * Stage location of the live demo (concept "Live demo script"; also the patient point of most tests).
+ * Volunteer distances from here: volunteer-1 420 m, volunteer-4 500 m, volunteer-2 600 m, volunteer-3 700 m,
+ * volunteer-7 770 m; volunteer-2 and volunteer-4 pass the AED rule via aed-1 (24/7) before any ambulance.
+ */
+export const STAGE_LOCATION: Point = { lat: 37.938, lng: 58.395 };
+
 export interface VolunteerFixture extends Point { id: string; verified: boolean; certExpires: string }
 const VALID_CERT = '2030-12-31';
 export const volunteerFixtures: VolunteerFixture[] = [
-  { id: 'volunteer-1', lat: 37.939, lng: 58.396, verified: true, certExpires: VALID_CERT },
-  { id: 'volunteer-2', lat: 37.937, lng: 58.391, verified: true, certExpires: VALID_CERT },
-  { id: 'volunteer-3', lat: 37.94, lng: 58.391, verified: true, certExpires: VALID_CERT },
-  { id: 'volunteer-4', lat: 37.939, lng: 58.394, verified: true, certExpires: VALID_CERT },
+  { id: 'volunteer-1', lat: 37.9407, lng: 58.39835, verified: true, certExpires: VALID_CERT }, // 420 m
+  { id: 'volunteer-2', lat: 37.94214, lng: 58.39061, verified: true, certExpires: VALID_CERT }, // 600 m, AED runner
+  { id: 'volunteer-3', lat: 37.93395, lng: 58.38889, verified: true, certExpires: VALID_CERT }, // 700 m, backup
+  { id: 'volunteer-4', lat: 37.94041, lng: 58.39019, verified: true, certExpires: VALID_CERT }, // 500 m
   // Near the demo case but excluded: expired certificate, unverified.
   { id: 'volunteer-5', lat: 37.9385, lng: 58.3955, verified: true, certExpires: '2025-06-30' },
   { id: 'volunteer-6', lat: 37.9382, lng: 58.3952, verified: false, certExpires: VALID_CERT },
-  // Valid and within 800 m but farthest of five: proves the cap of four invitations.
-  { id: 'volunteer-7', lat: 37.942, lng: 58.401, verified: true, certExpires: VALID_CERT },
+  // Valid and within 800 m (770 m) but farthest of five: proves the cap of four invitations.
+  { id: 'volunteer-7', lat: 37.9389, lng: 58.4037, verified: true, certExpires: VALID_CERT },
   // More than 800 m away.
   { id: 'volunteer-8', lat: 37.96, lng: 58.42, verified: true, certExpires: VALID_CERT },
   { id: 'volunteer-9', lat: 37.92, lng: 58.37, verified: true, certExpires: VALID_CERT },
@@ -140,19 +149,30 @@ export const actors: Actor[] = [
 ];
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, public readonly code: string, message: string) {
+  /** `messageKey`/`params` let the HTTP layer render `message` in the caller's language. */
+  constructor(
+    public readonly status: number, public readonly code: string, message: string,
+    public readonly messageKey?: MessageKey, public readonly params?: Params,
+  ) {
     super(message);
   }
 }
 
+/** ApiError whose English `message` comes from the dictionary; the HTTP layer re-renders it per language. */
+export function apiError(status: number, code: string, key: MessageKey, params?: Params): ApiError {
+  return new ApiError(status, code, t(key, params, 'en'), key, params);
+}
+
 export function forbidden(): never {
-  throw new ApiError(403, 'FORBIDDEN', 'This action is unavailable for this role.');
+  throw apiError(403, 'FORBIDDEN', 'error.forbidden');
 }
 
 export function notFound(): never {
-  throw new ApiError(404, 'NOT_FOUND', 'Resource not found.');
+  throw apiError(404, 'NOT_FOUND', 'error.not_found');
 }
 
-export function conflict(message: string): never {
+/** `message` is a dictionary key; any other text is passed through unlocalized (kept for additive modules). */
+export function conflict(message: MessageKey | (string & {}), params?: Params): never {
+  if (hasKey(message)) throw apiError(409, 'CONFLICT', message, params);
   throw new ApiError(409, 'CONFLICT', message);
 }

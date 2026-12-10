@@ -69,7 +69,7 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
     function wsAddress() { return address.replace(/^http/, 'ws') + '/api/events'; }
 
     async function request(path, { method = 'GET', token, data, key, origin } = {}) {
-      const headers = {};
+      const headers = { 'Accept-Language': 'en' };
       if (token) headers.Authorization = `Bearer ${token}`;
       if (key) headers['Idempotency-Key'] = key;
       if (data !== undefined) headers['Content-Type'] = 'application/json';

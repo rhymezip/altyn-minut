@@ -1,3 +1,5 @@
+import { DEFAULT_LANG, t, type Lang, type MessageKey } from './i18n/index.js';
+
 export const consciousnessLevels = ['A', 'C', 'V', 'P', 'U'] as const;
 export type Consciousness = typeof consciousnessLevels[number];
 export type PatientGroup = 'adult' | 'child' | 'pregnant';
@@ -10,9 +12,9 @@ const parameters = ['respiratoryRate', 'spo2', 'oxygen', 'systolicBp', 'pulse', 
 type Parameter = typeof parameters[number];
 
 export type News2 =
-  | { applicable: false; notApplicable: true; reason: string }
+  | { applicable: false; notApplicable: true; reason: string; reasonCode: MessageKey }
   | {
-    applicable: true; notApplicable: false; scale: 1; total: number; risk: Risk | null;
+    applicable: true; notApplicable: false; scale: 1; total: number; risk: Risk | null; riskLabel: string | null;
     scores: Partial<Record<Parameter, number>>; missing: Parameter[]; complete: boolean;
   };
 
@@ -27,12 +29,10 @@ const scorers: { [K in Parameter]: (value: NonNullable<Vitals[K]>) => number } =
   temperature: v => (v <= 35 ? 3 : v <= 36 ? 1 : v <= 38 ? 0 : v <= 39 ? 1 : 2),
 };
 
-export function computeNews2(vitals: Vitals, group: PatientGroup = 'adult'): News2 {
+export function computeNews2(vitals: Vitals, group: PatientGroup = 'adult', lang: Lang = DEFAULT_LANG): News2 {
   if (group !== 'adult') {
-    return {
-      applicable: false, notApplicable: true,
-      reason: `NEWS2 is not valid for ${group === 'child' ? 'children' : 'pregnancy'}.`,
-    };
+    const reasonCode = group === 'child' ? 'news2.na.child' : 'news2.na.pregnant';
+    return { applicable: false, notApplicable: true, reason: t(reasonCode, {}, lang), reasonCode };
   }
   const scores: Partial<Record<Parameter, number>> = {};
   const missing: Parameter[] = [];
@@ -48,7 +48,8 @@ export function computeNews2(vitals: Vitals, group: PatientGroup = 'adult'): New
     risk = total >= 7 ? 'high' : total >= 5 ? 'medium' : values.includes(3) ? 'low-medium' : 'low';
   }
   return {
-    applicable: true, notApplicable: false, scale: 1, total, risk, scores, missing,
+    applicable: true, notApplicable: false, scale: 1, total, risk,
+    riskLabel: risk && t(`news2.risk.${risk === 'low-medium' ? 'low_medium' : risk}`, {}, lang), scores, missing,
     complete: missing.length === 0,
   };
 }

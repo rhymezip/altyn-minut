@@ -15,7 +15,7 @@ Temel adres yerel geliştirmede `http://127.0.0.1:3001`. Korunan uçlara `Author
 
 ## Demo aktörleri
 
-Her aktörün PIN'i `2026`.
+Her aktörün PIN'i `2026`. Sahne senaryosundaki cihaz eşlemesi `GET /api/demo/scenario` ile alınır, arayüzde sabit yazılmaz.
 
 | Rol | Aktör kimlikleri |
 | --- | --- |
@@ -29,13 +29,15 @@ Her aktörün PIN'i `2026`.
 Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 
 ```json
-{"actorId":"patient-1","pin":"2026"}
+{"actorId":"patient-1","pin":"2026","lang":"tk"}
 ```
+
+`lang` isteğe bağlıdır (`tk`, `ru`, `en`) ve oturumun dilini belirler. Geçersiz değer `400` döner.
 
 Örnek yanıt gövdesi.
 
 ```json
-{"token":"<token>","actor":{"id":"patient-1","role":"patient"}}
+{"token":"<token>","actor":{"id":"patient-1","role":"patient"},"lang":"tk"}
 ```
 
 ## Endpoint tablosu
@@ -43,7 +45,8 @@ Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 | Yöntem ve yol | Gövde | Erişim ve sonuç |
 | --- | --- | --- |
 | `GET /health` | | Sağlık kontrolü |
-| `POST /api/demo/session` | `{actorId, pin}` | Demo oturumu açar |
+| `POST /api/demo/session` | `{actorId, pin, lang?}` | Demo oturumu açar. `lang` oturum dilidir |
+| `GET /api/demo/scenario` | | Herkese açık. Sahne konumu, cihaz aktörleri, arrest cevapları, geçmiş araması ve beklenen davetler |
 | `GET /api/roster` | | Role uygun ekip, hastane ve AED fixture kayıtları |
 | `GET /api/cases` | | Rol ve vaka bağıyla süzülmüş liste |
 | `POST /api/cases` | `{category, conscious, breathing, redFlag, location, locationConsent, source?, cantSpeak?, medicalIdConsent?}` | Hasta kendi vakasını oluşturur. Öncelik ve gönüllü çağrısı sunucuda hesaplanır |
@@ -78,6 +81,49 @@ Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 | `POST /api/hospitals/me/capabilities` | `{capabilities?: {cardiology: bool, …}, load?}` | Hastane aktörü kendi tesisinin yetkinlik ve yoğunluk durumunu günceller, veritabanında saklanır |
 | `/api/events` | WebSocket | İlk mesajda demo oturumu doğrulanır |
 
+## Dil seçimi ve yerelleştirme
+
+Yarışma kuralı 1.5 gereği resmî dil Türkmencedir. Backend insan tarafından okunan her metni `tk` (varsayılan), `ru` ve `en` dillerinde üretir. Sözlükler `backend/src/i18n/{tk,ru,en}.ts` dosyalarındadır, anahtar kümeleri derleme zamanında ve birim testinde denetlenir. Türkmence ve Rusça metinleri etkinlikten önce ana dili konuşan biri okumalıdır (dosya başlıklarında TODO).
+
+Dil sırası: `?lang=tk|ru|en` sorgu parametresi, oturumun dili (`POST /api/demo/session` içindeki `lang`), `Accept-Language` başlığı (`tk`, `ru`, `en` etiketleri, `q` değerleri gözetilir, `*` ve bilinmeyen etiketler yok sayılır), son olarak `tk`. Geçersiz `?lang=` değeri `400 INVALID_REQUEST` döner. WebSocket için kimlik mesajındaki `lang`, yoksa oturum dili, yoksa `tk`.
+
+Her çevrilen metnin yanında makine okunabilir kod bulunur, böylece arayüz kendi sözlüğüyle de çizim yapabilir:
+
+| Metin | Kod alanları |
+| --- | --- |
+| Triyaj gerekçesi | `triageReason` + `triageReasonCode` (`triage.p1`, `triage.p1.arrest`, `triage.p2`, `triage.p3`) + `triageReasonFactors` (`triage.factor.*` anahtarları, şablondaki `{factors}` değerini sırayla doldurur) |
+| Ekip, hastane, çift sevk gerekçesi | `reason` + `reasonCode` + `reasonParams` |
+| NEWS2 | `risk` (kod) + `riskLabel`, `reason` + `reasonCode` |
+| Hazır mesajlar | `GET /api/message-presets`: `{id, key, text, numbered?}` (`floor_n` metni `{n}` yer tutucusunu korur). Vakadaki mesajlarda `text` + `textCode` |
+| Gönüllü görevi, teşekkür, destek hattı | `instruction` + `instructionCode` + `instructionParams`, `message` + `messageCode`, `debrief.*Code` |
+| Hasta destek aşaması | `volunteerSupport.text` + `textCode` (`support.stage.*`) |
+| Demo geçmişi | `label` + `labelCode`, `message` + `messageCode` (`history.none|several|single`), girdilerde `codes` |
+| SMS | `text` (makine kodu, dilden bağımsız), `humanText` + `humanTextCode`; aile SMS'inde `smsText` + `smsTextCode` + `smsTextParams` |
+| Hata iletileri | `error.message` + `messageKey` + `params` |
+
+Fixture kimlikleri (`brigade-1`, `hospital-1`, `aed-1` …) hiçbir dilde değişmez, yalnız `label`, `locationText` ve `hoursText` çevrilir. Veritabanında saklanan metin yoktur: gerekçeler ve mesaj metinleri okuma sırasında kayıtlı cevaplardan ve ön ayar kimliklerinden üretilir, şema değişikliği gerekmez.
+
+## Sahne senaryosu
+
+`GET /api/demo/scenario` kimlik gerektirmez. Demo paneli oturum açmadan önce hangi aktörle giriş yapacağını bilmek zorunda olduğu için herkese açıktır. İçinde yalnız fixture verisi vardır, PIN yoktur.
+
+```json
+{
+  "stageLocation": {"lat": 37.938, "lng": 58.395},
+  "defaultLanguage": "tk", "languages": ["tk", "ru", "en"],
+  "actors": {"patient": "patient-1", "volunteerCpr": "volunteer-1", "volunteerAed": "volunteer-2",
+    "dispatcher": "dispatcher-1", "driver": "driver-1", "medic": "medic-1", "hospital": "hospital-1"},
+  "brigadeId": "brigade-1",
+  "triageAnswers": {"category": "heart", "conscious": "no", "breathing": "no", "redFlag": "unknown"},
+  "expected": {"priority": "P1", "suspectedArrest": true, "aedRunner": "volunteer-2", "aedId": "aed-1",
+    "invitees": [{"actorId": "volunteer-1", "distanceM": 420}, "…"]},
+  "history": {"firstName": "Mergen", "lastName": "Demoýew", "demoId": "DEMO-001",
+    "entryIds": ["DEMO-001/1", "DEMO-001/2", "DEMO-001/3"]}
+}
+```
+
+Sahne konumunda (`STAGE_LOCATION`, `backend/src/model.ts`) `volunteer-1` 420 m, `volunteer-4` 500 m, `volunteer-2` 600 m, `volunteer-3` 700 m uzaktadır. `volunteer-7` 770 m ile geçerli ama dördüncüden uzaktır, `volunteer-5` (sertifika süresi dolmuş), `volunteer-6` (doğrulanmamış), `volunteer-8` ve `volunteer-9` (800 m dışında) çağrılmaz. `volunteer-2` açık `aed-1` (7/24) üzerinden yaklaşık 600 m yürür (yaklaşık 5 dk), en yakın ekip yaklaşık 8 dk uzaktadır, bu yüzden ikinci kabul eden AED görevlisi olur.
+
 ## Vaka komutları
 
 Vaka aşamaları `open → dispatched → pre_alerted → ready → closed`. İlk gönüllü CPR, ikinci AED görevini alır. Farklı iki gönüllü hesabını kullanın. Gönüllü kabulü çağrının aşamasını değiştirmez. Demoda beş ekip vardır (`brigade-1` reanimation, `brigade-2` general, `brigade-3` cardiology, `brigade-4` trauma, `brigade-5` pediatric). ICU yetkinliğine sahip hastane `hospital-1`.
@@ -92,14 +138,14 @@ Kabul için çağrı gönüllülere açık olmalı, gönüllünün başka aktif 
   "conscious": "no",
   "breathing": "no",
   "redFlag": "unknown",
-  "location": { "lat": 37.946, "lng": 58.397 },
+  "location": { "lat": 37.938, "lng": 58.395 },
   "locationConsent": true
 }
 ```
 
 Eski `priority` ve `volunteerAlert` alanları kaldırıldı, gönderilirse `400` döner. İstemci yalnız cevapları gönderir. `conscious` ve `redFlag` için `yes|no|unknown`, `breathing` için `normal|difficult|no|unknown`. `redFlag` kategoriye özgü kırmızı bayrak sorusudur. İsteğe bağlı alanlar: `source` (`app` varsayılan, `qr`, `sms`), `cantSpeak` (varsayılan `false`), `medicalIdConsent` (varsayılan `false`).
 
-Öncelik kuralı: nefes yok, bilinç yok veya kırmızı bayrak evet ise `P1`. Aksi halde herhangi bir `unknown`, zor nefes veya `heart`, `child`, `pregnancy` kategorisi `P2`. Geri kalanı `P3`. `unknown` önceliği hiçbir zaman düşürmez. `suspectedArrest` = bilinç yok ve nefes yok veya bilinmiyor. Bu durumda gönüllü çağrısı başlar. Yanıtta okunabilir `triageReason` bulunur.
+Öncelik kuralı: nefes yok, bilinç yok veya kırmızı bayrak evet ise `P1`. Aksi halde herhangi bir `unknown`, zor nefes veya `heart`, `child`, `pregnancy` kategorisi `P2`. Geri kalanı `P3`. `unknown` önceliği hiçbir zaman düşürmez. `suspectedArrest` = bilinç yok ve nefes yok veya bilinmiyor. Bu durumda gönüllü çağrısı başlar. Yanıtta okunabilir `triageReason` ile makine kodu `triageReasonCode` ve `triageReasonFactors` bulunur.
 
 ## Rol görünümleri
 
@@ -115,35 +161,36 @@ Vaka listesi `{"cases":[]}` zarfını kullanır. Detay ve başarılı komutlar d
 | `vitals` | Yalnız dispeçer, atanan sağlık personeli ve ön bildirim alan hastane. `{current, patientGroup, updatedAt, news2, history}`. Sürücü, gönüllü ve hasta asla görmez |
 | `priorityReviewSuggested` | Dispeçer. NEWS2 yüksek ve öncelik P1 değilse `true` |
 | `callCard` | Yalnız sağlık personeli. `{checklist, notes}` |
-| `readiness` | Dispeçer, sağlık personeli, hastane. `ecg`, `shock_room`, `trauma_bay`, `pediatric_resus`, `maternity` |
+| `readiness`, `readinessLabels` | Dispeçer, sağlık personeli, hastane. Kodlar `ecg`, `shock_room`, `trauma_bay`, `pediatric_resus`, `maternity`. `readinessLabels` aynı sırada çevrilmiş etiketlerdir |
 | `hospitalEtaMinutes` | `{minutes, estimate:true}` ambulanstan hastaneye tahmini süre. Hastane vaka konumunu görmez |
-| `history` | Sağlık personeli onaylanan kaydı, hastane yalnız paylaşılan girdileri alır. `label` her zaman `Fictional demo data` |
+| `history` | Sağlık personeli onaylanan kaydı, hastane yalnız paylaşılan girdileri alır. `label` her zaman "kurgusal demo verisi" etiketidir (`labelCode: "history.label"`, varsayılan dilde `Toslama demo maglumatlary`). Girdilerde kaynak, bölüm, gerekçe ve metin seçilen dile çevrilir, sözlük anahtarları `codes` alanındadır |
 | `hospitalId` | Ön bildirim gönderildiğinde dispeçer, sağlık personeli ve ilgili hastane |
 | `location` | Vaka kapanana kadar hasta, gönüllü, dispeçer, sürücü ve sağlık personeli |
 | `responders` | Vaka kapanana kadar hasta, dispeçer ve sağlık personeli bütün aktif işaretçileri, sürücü yalnız ambulans işaretçisini alır. Her işaretçi `{responder, lat, lng}` içerir. İşaretçi türleri `ambulance`, `ambulance2` (ikinci ekip), `cpr`, `aed`. Sürücü kendi ekibinin işaretçisini (`ambulance` veya `ambulance2`) alır. |
-| `volunteer` | Gönüllü için `{state:"invited",distanceM,distance:"420 m"}`, `{state:"assigned",assignment:"cpr"\|"aed",status,events}` veya üç kabulden sonra `{state:"released",message}`. AED görevinde `aedId` ve `aed` (etiket, konum metni, saatler) bulunur |
-| `suspectedArrest`, `triageReason`, `source`, `cantSpeak`, `medicalIdConsent` | Hasta, dispeçer, sağlık personeli |
+| `volunteer` | Gönüllü için `{state:"invited",distanceM,distance:"420 m"}`, `{state:"assigned",assignment:"cpr"\|"aed",status,events}` veya üç kabulden sonra `{state:"released",message}`. Her `volunteer` görünümünde ayrıca `instruction`, `instructionCode`, `instructionParams` (davet, CPR veya AED görev metni) bulunur. Serbest bırakılan gönüllüde `message` ve `messageCode`. AED görevinde `aedId` ve `aed` (çevrilmiş etiket, konum metni, saatler) bulunur |
+| `suspectedArrest`, `triageReason`, `triageReasonCode`, `triageReasonFactors`, `source`, `cantSpeak`, `medicalIdConsent` | Hasta, dispeçer, sağlık personeli. `triageReason` kayıtlı cevaplardan seçilen dilde yeniden üretilir |
 | `triage` | Cevaplar `{conscious, breathing, redFlag}`. Dispeçer ve sağlık personeli |
 | `worsened`, `worsenedAt` | Hasta, dispeçer, sağlık personeli |
-| `messages` | `{id, from, presetId, number?, text, at}` dizisi. Yalnız hasta sahibi, dispeçer, atanan sağlık personeli |
+| `messages` | `{id, from, presetId, number?, text, textCode, at}` dizisi. `text` her istekte seçilen dilde üretilir. Yalnız hasta sahibi, dispeçer, atanan sağlık personeli |
 | `crewStatus` | Hasta, dispeçer, sürücü, sağlık personeli |
 | `volunteers` | Dispeçer ve sağlık personeli: `{role, status, events, aedId?}`. `actorId` yalnız dispeçerde |
 | `invitations` | Yalnız dispeçer: `{actorId, rank, distanceM, status}` |
-| `volunteerSupport` | Yalnız hasta: `{count, stage}`. Gönüllü kimliği yok |
-| `debrief` | Kapanmış vakada atanan gönüllü: `{thanks, wellbeing, supportContact}` |
+| `volunteerSupport` | Yalnız hasta: `{count, stage, text, textCode}`. Gönüllü kimliği yok |
+| `debrief` | Kapanmış vakada atanan gönüllü: `{thanks, thanksCode, wellbeing, supportContact, supportContactCode}` |
 | `cancelled`, `cancelReason`, `createdOffline` | İptal ve çevrimdışı bilgisi. `cancelled` hasta, dispeçer ve sağlık personelinde. `cancelReason` yalnız dispeçerde. `createdOffline` dispeçer ve sağlık personelinde |
 
 `category` değerleri `heart`, `trauma`, `child`, `pregnancy`, `other`. `priority` değerleri `P1`, `P2`, `P3`. Hasta kendi vakalarını, ekip atandığı vakaları ve hastane kendisine bildirilen vakaları alır. Gönüllü davet için uygun olduğu vakaları ve kendi görevlerini alır. Dispeçer bütün demo vakalarını görür.
 
-`GET /api/roster`, `brigades`, `hospitals` ve `aeds` dizilerini döndürür. Dispeçere üç kaynak türü de açıktır. Sağlık personeli hastaneleri ve gönüllü AED noktalarını alır. Role kapalı diziler boştur. Her kaynakta `id`, `label` ve `location` bulunur. Ekipte ayrıca `profile` (`reanimation`, `cardiology`, `trauma`, `pediatric`, `general`), `crew` ve dispeçer için `availability` (`free`/`busy`), hastanede `capabilities` (`cardiology`, `stroke`, `trauma`, `pediatrics`, `maternity`, `icu`, `general`) ve `load` (`normal`/`busy`/`full`) vardır. Hastane aktörü yalnız kendi tesisini alır.
+`GET /api/roster`, `brigades`, `hospitals` ve `aeds` dizilerini döndürür. Dispeçere üç kaynak türü de açıktır. Sağlık personeli hastaneleri ve gönüllü AED noktalarını alır. Role kapalı diziler boştur. Her kaynakta `id`, `label` (seçilen dilde, `id` değişmez) ve `location` bulunur. Ekipte ayrıca `profileLabel`, AED'de çevrilmiş `locationText` ve `hoursText` vardır. Ekipte ayrıca `profile` (`reanimation`, `cardiology`, `trauma`, `pediatric`, `general`), `crew` ve dispeçer için `availability` (`free`/`busy`), hastanede `capabilities` (`cardiology`, `stroke`, `trauma`, `pediatrics`, `maternity`, `icu`, `general`) ve `load` (`normal`/`busy`/`full`) vardır. Hastane aktörü yalnız kendi tesisini alır.
 
 ## Klinik ve sevk kuralları
 
 - **Ekip önerisi:** gerekli profil `suspectedArrest` → reanimation, heart → cardiology, trauma → trauma, child → pediatric, diğer → general. Tahmini süre = kuş uçuşu × 1,35, P1 için 45 km/s, diğerleri için 35 km/s (her zaman `estimate`). Puan = süre + uyumsuzluk cezası (tam eşleşme 0, uzmanlık gereken vakada general 4, diğer 8). Yalnız boş ekipler, en iyi 3. P1 vakada doğru profildeki ekip en yakın ekipten 5 dakikadan fazla yavaşsa `dualDispatch.suggested=true`. Sistem kendi başına atama yapmaz.
+- **Gerekçe alanları:** her ekip seçeneğinde `reason` (seçilen dilde), `reasonCode` (`rec.brigade.reason`) ve `reasonParams` (`id`, `profile` kodu, `minutes`, `why` sözlük anahtarı), `profileLabel` bulunur. `dualDispatch` için `reason`, `reasonCode` (`rec.dual.single` veya `rec.dual.both`), `reasonParams`. Hastane seçeneklerinde `reason`, `reasonCode` (`rec.hospital.reason` veya `.busy`) ve `reasonParams` (`capability` kodu dahil) bulunur.
 - **Hastane önerisi:** gerekli yetkinlik arrest → icu, heart → cardiology, trauma → trauma, child → pediatrics, pregnancy → maternity, diğer → general. Yetkinliği olmayan veya `full` hastane atlanır, `busy` +5 dk ekler. `recommended` ve `runnerUp` döner, ikisi de `null` olabilir.
-- **NEWS2:** RCP standardı, SpO2 ölçek 1. Risk: toplam 0–4 `low` (tek parametre 3 ise `low-medium`), 5–6 `medium`, 7+ `high`. Hiç parametre yoksa `risk:null`. `patientGroup` verilmezse kategoriden türetilir (child → child, pregnancy → pregnant). Çocuk ve gebelikte `news2 = {applicable:false, notApplicable:true, reason}`. Aralıklar: `respiratoryRate` 0–80, `spo2` 50–100, `systolicBp` 30–300, `pulse` 20–300, `temperature` 25–45, `consciousness` A/C/V/P/U, `oxygen` boolean. `checklist` en çok 20 madde (boolean), `notes` en çok 1000 karakter. Her gönderim zaman damgalı geçmişe eklenir, `current` alan alan en son değerlerdir.
+- **NEWS2:** RCP standardı, SpO2 ölçek 1. Risk: toplam 0–4 `low` (tek parametre 3 ise `low-medium`), 5–6 `medium`, 7+ `high`. Hiç parametre yoksa `risk:null`. `patientGroup` verilmezse kategoriden türetilir (child → child, pregnancy → pregnant). Uygulanabilir sonuçta `riskLabel` (çevrilmiş risk) bulunur. Çocuk ve gebelikte `news2 = {applicable:false, notApplicable:true, reason, reasonCode}` (`news2.na.child` veya `news2.na.pregnant`). Aralıklar: `respiratoryRate` 0–80, `spo2` 50–100, `systolicBp` 30–300, `pulse` 20–300, `temperature` 25–45, `consciousness` A/C/V/P/U, `oxygen` boolean. `checklist` en çok 20 madde (boolean), `notes` en çok 1000 karakter. Her gönderim zaman damgalı geçmişe eklenir, `current` alan alan en son değerlerdir.
 - **Demo hastane geçmişi (kurgusal veri):** `search` sonucu `result: none|single|several`. Birden çok eşleşmede `candidates` boş döner ve sağlık personeli hasta demo kimliğini sorup `confirm` çağırır (örnek: `DEMO-001` Mergen Demoýew, 12 Ekim 2026, Demo Hospital A, cardiology, planlı kontrol; `Selbi Meredowa` iki kayıtla çoklu eşleşme dalını verir). Ad aramasında aksan duyarsızdır. Bu adım diğer akışları engellemez.
-- **Aile bildirimi:** önce ön bildirim ile hastane seçilmiş olmalıdır. Tarayıcı SMS göndermez, hazır metin açılır.
+- **Aile bildirimi:** önce ön bildirim ile hastane seçilmiş olmalıdır. Tarayıcı SMS göndermez, hazır metin açılır. Yanıt: `{hospitalName, smsText, smsTextCode, smsTextParams, note, noteCode}`.
 - Her yazma işlemi `audit` tablosuna yazılır. `detail` (JSONB) öncelik gerekçesi, onam ve hedef hastane gibi ayrıntıları taşır. Hastane yetkinlik değişikliklerinde `case_id` boştur.
 
 ## Canlı WebSocket akışı
@@ -151,8 +198,10 @@ Vaka listesi `{"cases":[]}` zarfını kullanır. Detay ve başarılı komutlar d
 WebSocket uç noktası `/api/events`. Tarayıcıda sayfayla aynı origin'den açılır. HTTPS sayfasında `wss:`, yerel HTTP geliştirmede `ws:` kullanılır. Bağlantı açılınca 5 saniye içinde ilk metin mesajını gönderin.
 
 ```json
-{"type":"authenticate","token":"<token>"}
+{"type":"authenticate","token":"<token>","lang":"tk"}
 ```
+
+`lang` isteğe bağlıdır (`tk`, `ru`, `en`). Verilmezse oturumun dili, o da yoksa `tk` kullanılır. Geçersiz değer bağlantıyı `1008` ile kapatır. Anlık görüntüler aktör ve dil çiftine göre üretilir, aynı aktörün farklı dilli bağlantıları kendi dilinde metin alır.
 
 Kimlik doğrulandıktan sonra ilk tam liste, ardından yetkili vaka görünümü değiştikçe güncel tam liste gelir.
 
@@ -170,7 +219,7 @@ Haritada yalnız yetkili görünümdeki koordinatları kullanın. `lat` ve `lng`
 
 ## REST hataları
 
-REST hata gövdesinin biçimi `{"error":{"code":"NOT_FOUND","message":"Resource not found."}}`. Arayüz akışını HTTP durumuna veya `error.code` alanına bağlayın. `error.message` metni demo tanılaması içindir.
+REST hata gövdesinin biçimi `{"error":{"code":"NOT_FOUND","message":"Resurs tapylmady.","messageKey":"error.not_found"}}`. `message` seçilen dilde (varsayılan `tk`) üretilir. `messageKey` sözlük anahtarıdır, değişken içeren iletilerde `params` de gelir (örnek `{"field":"category","allowed":"heart, trauma, …"}`). Arayüz akışını HTTP durumuna veya `error.code` alanına bağlayın, kendi sözlüğünüz için `messageKey` ve `params` kullanın. `code` ve HTTP durumu dilden bağımsızdır. Sözlükte olmayan, ek modüllerden gelen iletilerde `messageKey` bulunmayabilir.
 
 | HTTP durumu | Anlam |
 | --- | --- |
@@ -188,15 +237,15 @@ REST hata gövdesinin biçimi `{"error":{"code":"NOT_FOUND","message":"Resource 
 
 **Gönüllü daveti.** Şüpheli arrest vakasında vaka oluşurken davet listesi bir kez hesaplanıp saklanır. Uygun gönüllü: müsait, doğrulanmış, CPR sertifikası geçerli (son gün dahil, Asia/Ashgabat tarihi), vakaya en fazla 800 m. En yakından başlayarak en çok 4 kişi. Birinci kabul `cpr` alır. İkinci kabul, açık bir AED üzerinden (gönüllü → AED → hasta, 7 km/sa) ambulans ETA'sından en az 1 dakika hızlıysa `aed`, değilse ikinci `cpr` olur. Ambulans ETA'sı: ekip atanmışsa son konumundan, atanmamışsa en yakın boş ekip fixture'ından, düz mesafe × 1,35 ve 45 km/sa. En çok 3 kabul. Üçüncü kabulden sonra davetliler `released` görünümü alır. Reddeden gönüllü vakayı artık görmez. `volunteer-status` hasta, dispeçer ve atanan sağlık personeline yansır. Hastaya kimlik gösterilmez.
 
-**Çevrimdışı akış.** `POST /api/cases/sms-code` yanıtı `{text, number, numberNeedsVerification: true, priority, suspectedArrest, triageReason}`. Örnek metin `AM H P1 37.93800,58.39500 C0 B0 R?`. Alanlar: kategori kodu (H heart, T trauma, C child, P pregnancy, O other), öncelik, koordinat, bilinç (`C1` evet, `C0` hayır, `C?` bilinmiyor), nefes (`B1` normal, `B2` zor, `B0` yok, `B?`), kırmızı bayrak (`R1`, `R0`, `R?`). `number` değeri `EMS_SMS_NUMBER` ortam değişkeninden gelir, varsayılan `03` ve doğrulanmalıdır. Ağ dönünce `POST /api/cases/sync` aynı gövdeye ISO 8601 `createdOffline` ekler (gelecekte olamaz). `Idempotency-Key` zorunludur ve vaka `source: sms` ile açılır.
+**Çevrimdışı akış.** `POST /api/cases/sms-code` yanıtı `{text, humanText, humanTextCode, number, numberNeedsVerification: true, priority, suspectedArrest, triageReason, triageReasonCode, triageReasonFactors}`. Örnek metin `AM H P1 37.93800,58.39500 C0 B0 R?`. Alanlar: kategori kodu (H heart, T trauma, C child, P pregnancy, O other), öncelik, koordinat, bilinç (`C1` evet, `C0` hayır, `C?` bilinmiyor), nefes (`B1` normal, `B2` zor, `B0` yok, `B?`), kırmızı bayrak (`R1`, `R0`, `R?`). `number` değeri `EMS_SMS_NUMBER` ortam değişkeninden gelir, varsayılan `03` ve doğrulanmalıdır. Ağ dönünce `POST /api/cases/sync` aynı gövdeye ISO 8601 `createdOffline` ekler (gelecekte olamaz). `Idempotency-Key` zorunludur ve vaka `source: sms` ile açılır.
 
-**Hazır mesajlar.** Hasta ön ayarları: `door_open`, `floor_n` (`number` 1–30), `cant_speak`, `alone`, `child_present`. Dispeçer ön ayarları: `help_coming`, `unlock_door`, `which_floor`, `stay_calm`, `start_cpr`. Serbest metin yoktur. Gönüllü, sürücü ve hastane mesajları görmez.
+**Hazır mesajlar.** Hasta ön ayarları: `door_open`, `floor_n` (`number` 1–30), `cant_speak`, `alone`, `child_present`. Dispeçer ön ayarları: `help_coming`, `unlock_door`, `which_floor`, `stay_calm`, `start_cpr`. Metinleri seçilen dilde `GET /api/message-presets` verir. Serbest metin yoktur. Gönüllü, sürücü ve hastane mesajları görmez.
 
 **Ekip durumu.** `crew-status` atanan sürücü veya sağlık personelinden gelir. Yetki `cases.ts` içindeki `isAssignedCrew` yardımcısında toplanır.
 
 **İptal ve sıfırlama.** `cancel` kapanmamış her vakayı `closed` yapar, `cancelled: true` işaretler, ekibi, gönüllüleri ve konumları serbest bırakır. `POST /api/demo/reset` vaka, atama, konum, audit, mesaj ve davet kayıtlarını siler, fixture kayıtlarını yeniden yükler ve boş anlık görüntü yayınlar. Fixture kayıtları her başlangıçta upsert edilir. Çalışma sırasında değiştirilmiş fixture verisi yeniden başlatmada fixture değerine döner.
 
-**Fixture'lar.** `volunteer-1..4` geçerli ve yakın. `volunteer-5` sertifikası süresi dolmuş, `volunteer-6` doğrulanmamış, `volunteer-7` 800 m içinde ama dördüncüden uzak, `volunteer-8` ve `volunteer-9` 800 m dışında. AED noktaları `aed-1` (7/24), `aed-2` (09:00–18:00), `aed-3` (07:00–15:00). Demo ekibi `brigade-1` hastadan yaklaşık 4 km uzaktadır (ETA yaklaşık 8 dk).
+**Fixture'lar.** `volunteer-1..4` geçerli ve sahne konumuna 420–700 m uzaklıkta. `volunteer-5` sertifikası süresi dolmuş, `volunteer-6` doğrulanmamış, `volunteer-7` 770 m ile 800 m içinde ama dördüncüden uzak, `volunteer-8` ve `volunteer-9` 800 m dışında. AED noktaları `aed-1` (7/24), `aed-2` (09:00–18:00), `aed-3` (07:00–15:00). Demo ekibi `brigade-1` hastadan yaklaşık 4 km uzaktadır (ETA yaklaşık 8 dk).
 
 **Analitik.** `GET /api/analytics` yanıtı: `totals`, `byCategory`, `byPriority`, `byHour` (Asia/Ashgabat saati), `intervals` (`callToDispatch`, `dispatchToArrival`, `arrivalToHandover`, `callToClose`, her biri `{count, medianSeconds}`), `volunteers` (`timeToFirstVolunteer`, `timeToAed`), `cprBeforeAmbulance` (`{suspectedArrests, withCprBeforeAmbulance, percent}`) ve vaka başına `cases`. Süreler audit zamanlarından üretilir, eksik adım `null` verir. İptal edilen vakalar şüpheli arrest yüzdesine girmez. CPR başlangıcı kaydı olup ambulans varışı kaydı yoksa CPR "önce" sayılır. Audit kayıtlarında `detail` JSON alanı bulunur.
 

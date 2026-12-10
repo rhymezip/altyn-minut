@@ -1,26 +1,36 @@
+import { DEFAULT_LANG, t, type Lang, type MessageKey } from './i18n/index.js';
 import type { Role } from './model.js';
 
-export interface Preset { id: string; text: string; numbered?: { min: number; max: number } }
+/** `key` is the dictionary key of the text; {n} marks the number of a numbered preset. */
+export interface Preset { id: string; key: MessageKey; numbered?: { min: number; max: number } }
 
 export const patientPresets: Preset[] = [
-  { id: 'door_open', text: 'The door is open.' },
-  { id: 'floor_n', text: 'I am on floor {n}.', numbered: { min: 1, max: 30 } },
-  { id: 'cant_speak', text: 'I cannot speak.' },
-  { id: 'alone', text: 'I am alone.' },
-  { id: 'child_present', text: 'A child is present.' },
+  { id: 'door_open', key: 'preset.door_open' },
+  { id: 'floor_n', key: 'preset.floor_n', numbered: { min: 1, max: 30 } },
+  { id: 'cant_speak', key: 'preset.cant_speak' },
+  { id: 'alone', key: 'preset.alone' },
+  { id: 'child_present', key: 'preset.child_present' },
 ];
 
 export const dispatcherPresets: Preset[] = [
-  { id: 'help_coming', text: 'Help is on the way.' },
-  { id: 'unlock_door', text: 'Please unlock the door.' },
-  { id: 'which_floor', text: 'Which floor are you on?' },
-  { id: 'stay_calm', text: 'Stay calm. Stay where you are.' },
-  { id: 'start_cpr', text: 'Follow the CPR guide on your screen.' },
+  { id: 'help_coming', key: 'preset.help_coming' },
+  { id: 'unlock_door', key: 'preset.unlock_door' },
+  { id: 'which_floor', key: 'preset.which_floor' },
+  { id: 'stay_calm', key: 'preset.stay_calm' },
+  { id: 'start_cpr', key: 'preset.start_cpr' },
 ];
 
 export const presetsFor = (role: Role): Preset[] =>
   role === 'patient' ? patientPresets : role === 'dispatcher' ? dispatcherPresets : [];
 
-export function renderPreset(preset: Preset, number?: number): string {
-  return preset.numbered ? preset.text.replace('{n}', String(number)) : preset.text;
+export function renderPreset(preset: Preset, number?: number, lang: Lang = DEFAULT_LANG): string {
+  return t(preset.key, preset.numbered ? { n: String(number) } : {}, lang);
+}
+
+/** Preset list for the API: numbered presets keep a literal {n} placeholder in `text`. */
+export function presetList(role: Role, lang: Lang) {
+  return presetsFor(role).map(item => ({
+    id: item.id, key: item.key, text: t(item.key, item.numbered ? { n: '{n}' } : {}, lang),
+    ...(item.numbered ? { numbered: item.numbered } : {}),
+  }));
 }

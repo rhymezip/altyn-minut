@@ -82,7 +82,7 @@ test('brigade and hospital scoring follows the concept rules', () => {
   ];
   const result = recommendBrigades({
     category: 'heart', priority: 'P1', suspectedArrest: false, location: origin, freeBrigades: brigades,
-  });
+  }, 'en');
   assert.equal(result.neededProfile, 'cardiology');
   // general: 0 + 4 = 4, trauma: 0 + 8 = 8, cardiology: 20 + 0 = 20
   assert.deepEqual(result.options.map(item => item.brigadeId), ['near-general', 'near-trauma', 'far-cardio']);
@@ -91,11 +91,11 @@ test('brigade and hospital scoring follows the concept rules', () => {
   assert.deepEqual(result.dualDispatch.brigadeIds, ['far-cardio', 'near-general']);
   const calm = recommendBrigades({
     category: 'heart', priority: 'P2', suspectedArrest: false, location: origin, freeBrigades: brigades,
-  });
+  }, 'en');
   assert.equal(calm.dualDispatch.suggested, false);
   const arrest = recommendBrigades({
     category: 'other', priority: 'P1', suspectedArrest: true, location: origin, freeBrigades: brigades,
-  });
+  }, 'en');
   assert.equal(arrest.neededProfile, 'reanimation');
 
   const hospitals = [
@@ -106,7 +106,7 @@ test('brigade and hospital scoring follows the concept rules', () => {
   ];
   const picked = recommendHospitals({
     category: 'heart', priority: 'P2', suspectedArrest: false, location: origin, hospitals,
-  });
+  }, 'en');
   assert.equal(picked.neededCapability, 'cardiology');
   assert.equal(picked.recommended.hospitalId, 'b');
   assert.equal(picked.runnerUp.hospitalId, 'a');
@@ -141,7 +141,7 @@ test('dispatcher, crew, hospital and clinical workflows', { timeout: 45_000 }, a
     const address = await start();
 
     async function request(path, { method = 'GET', token, data, key } = {}) {
-      const headers = {};
+      const headers = { 'Accept-Language': 'en' };
       if (token) headers.Authorization = `Bearer ${token}`;
       if (key) headers['Idempotency-Key'] = key;
       if (data !== undefined) headers['Content-Type'] = 'application/json';

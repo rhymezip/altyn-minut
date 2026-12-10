@@ -1,4 +1,5 @@
-import type { Category, TriageAnswers } from './model.js';
+import { DEFAULT_LANG, t, type Lang } from './i18n/index.js';
+import type { Category, Priority, TriageAnswers } from './model.js';
 
 export const DEFAULT_SMS_NUMBER = '03';
 
@@ -12,4 +13,16 @@ export function buildSmsCode(answers: TriageAnswers, priority: string, lat: numb
     'AM', CATEGORY_CODE[answers.category], priority, `${lat.toFixed(5)},${lng.toFixed(5)}`,
     `C${YES_NO_CODE[answers.conscious]}`, `B${BREATHING_CODE[answers.breathing]}`, `R${YES_NO_CODE[answers.redFlag]}`,
   ].join(' ');
+}
+
+/** Human-readable summary of the coded SMS, for the confirmation screen (the coded text stays machine-readable). */
+export function buildSmsHumanText(
+  answers: TriageAnswers, priority: Priority, lat: number, lng: number, lang: Lang = DEFAULT_LANG,
+): string {
+  return t('sms.human', {
+    category: t(`category.${answers.category}`, {}, lang), priority: t(`priority.${priority}`, {}, lang),
+    lat: lat.toFixed(5), lng: lng.toFixed(5),
+    conscious: t(`answer.${answers.conscious}`, {}, lang), breathing: t(`breathing.${answers.breathing}`, {}, lang),
+    redFlag: t(`answer.${answers.redFlag}`, {}, lang),
+  }, lang);
 }

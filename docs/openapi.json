@@ -93,7 +93,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       }
     },
     "/api/roster": {
@@ -120,7 +128,15 @@
           "500": {
             "$ref": "#/components/responses/Error500"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       }
     },
     "/api/cases": {
@@ -147,7 +163,15 @@
           "500": {
             "$ref": "#/components/responses/Error500"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "post": {
         "operationId": "createCase",
@@ -179,8 +203,8 @@
                   "category": "heart",
                   "volunteerAlert": true,
                   "location": {
-                    "lat": 37.946,
-                    "lng": 58.397
+                    "lat": 37.938,
+                    "lng": 58.395
                   },
                   "responders": [],
                   "suspectedArrest": true,
@@ -224,8 +248,8 @@
                 "breathing": "no",
                 "redFlag": "unknown",
                 "location": {
-                  "lat": 37.946,
-                  "lng": 58.397
+                  "lat": 37.938,
+                  "lng": 58.395
                 },
                 "locationConsent": true
               }
@@ -244,6 +268,12 @@
               "pattern": "^[A-Za-z0-9._:-]+$"
             },
             "description": "Hasta hesabı kapsamındaki özgün anahtar. Yeniden denemede aynı anahtar ve veri kullanılır."
+          },
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
           }
         ]
       }
@@ -275,7 +305,15 @@
           "500": {
             "$ref": "#/components/responses/Error500"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -341,7 +379,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -407,7 +453,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -469,12 +523,20 @@
                 "$ref": "#/components/schemas/Point"
               },
               "example": {
-                "lat": 37.946,
-                "lng": 58.397
+                "lat": 37.938,
+                "lng": 58.395
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -540,7 +602,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -606,7 +676,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -672,7 +750,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -760,7 +846,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       }
     },
     "/api/cases/sync": {
@@ -834,6 +928,12 @@
               "maxLength": 128,
               "pattern": "^[A-Za-z0-9._:-]+$"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
           }
         ]
       }
@@ -871,7 +971,15 @@
           "500": {
             "$ref": "#/components/responses/Error500"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       }
     },
     "/api/analytics": {
@@ -898,7 +1006,15 @@
           "500": {
             "$ref": "#/components/responses/Error500"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       }
     },
     "/api/audit": {
@@ -950,6 +1066,12 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
           }
         ]
       }
@@ -1009,7 +1131,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       }
     },
     "/api/cases/{id}/decline": {
@@ -1079,7 +1209,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1151,7 +1289,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1223,7 +1369,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1289,7 +1443,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1366,7 +1528,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1438,7 +1608,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1512,7 +1690,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1556,7 +1742,15 @@
           "500": {
             "$ref": "#/components/responses/Error500"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1600,7 +1794,15 @@
           "500": {
             "$ref": "#/components/responses/Error500"
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1668,7 +1870,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1735,7 +1945,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1802,7 +2020,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1869,7 +2095,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -1937,7 +2171,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -2003,7 +2245,15 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       },
       "parameters": [
         {
@@ -2069,7 +2319,52 @@
               }
             }
           }
-        }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
+      }
+    },
+    "/api/demo/scenario": {
+      "get": {
+        "operationId": "demoScenario",
+        "summary": "Sahne senaryosu (herkese açık)",
+        "description": "Demo panelinin giriş yapmadan önce ihtiyaç duyduğu sabitler: sahne konumu, cihaz aktörleri, arrest cevapları, geçmiş araması ve beklenen davetler. Yalnız fixture verisi, PIN yok.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Sahne senaryosu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DemoScenario"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
       }
     }
   },
@@ -2095,6 +2390,15 @@
         },
         "token": {
           "type": "string"
+        },
+        "lang": {
+          "type": "string",
+          "enum": [
+            "tk",
+            "ru",
+            "en"
+          ],
+          "description": "İsteğe bağlı. Yoksa oturum dili, o da yoksa tk. Geçersiz değer bağlantıyı 1008 ile kapatır."
         }
       },
       "required": [
@@ -2124,7 +2428,7 @@
         "cases"
       ]
     },
-    "description": "Bağlantıda ilk liste, sonra güncel tam listeler. Yeniden bağlanınca tekrar doğrulayın."
+    "description": "Bağlantıda ilk liste, sonra güncel tam listeler. Yeniden bağlanınca tekrar doğrulayın. Anlık görüntüler aktör ve dil çiftine göre üretilir."
   },
   "components": {
     "securitySchemes": {
@@ -2179,6 +2483,15 @@
           "pin": {
             "type": "string",
             "const": "2026"
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "tk",
+              "ru",
+              "en"
+            ],
+            "description": "Oturum dili (isteğe bağlı)."
           }
         },
         "required": [
@@ -2232,6 +2545,15 @@
           },
           "actor": {
             "$ref": "#/components/schemas/Actor"
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "tk",
+              "ru",
+              "en"
+            ],
+            "description": "Oturum dili (seçilmediyse varsayılan tk)."
           }
         },
         "required": [
@@ -2335,6 +2657,10 @@
               "busy"
             ],
             "description": "Yalnız dispeçer rosterinde bulunur."
+          },
+          "profileLabel": {
+            "type": "string",
+            "description": "Çevrilmiş profil adı."
           }
         },
         "required": [
@@ -2438,7 +2764,8 @@
           "locationText",
           "hours",
           "hoursText"
-        ]
+        ],
+        "description": "label, locationText ve hoursText seçilen dilde döner, id sabittir."
       },
       "Roster": {
         "type": "object",
@@ -2618,6 +2945,28 @@
           },
           "message": {
             "type": "string"
+          },
+          "messageCode": {
+            "type": "string",
+            "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
+          },
+          "instruction": {
+            "type": "string",
+            "description": "Davet, CPR veya AED görev metni (seçilen dilde)."
+          },
+          "instructionCode": {
+            "type": "string",
+            "description": "volunteer.invite, volunteer.role.cpr veya volunteer.role.aed."
+          },
+          "instructionParams": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "description": "Şablon yer tutucu değerleri."
           }
         },
         "required": [
@@ -2847,11 +3196,20 @@
                   "arrived",
                   "cpr_started"
                 ]
+              },
+              "text": {
+                "type": "string"
+              },
+              "textCode": {
+                "type": "string",
+                "description": "support.stage.*"
               }
             },
             "required": [
               "count",
-              "stage"
+              "stage",
+              "text",
+              "textCode"
             ],
             "description": "Yalnız hasta. Gönüllü kimliği içermez."
           },
@@ -2874,12 +3232,22 @@
               },
               "supportContact": {
                 "type": "string"
+              },
+              "thanksCode": {
+                "type": "string",
+                "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
+              },
+              "supportContactCode": {
+                "type": "string",
+                "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
               }
             },
             "required": [
               "thanks",
               "wellbeing",
-              "supportContact"
+              "supportContact",
+              "thanksCode",
+              "supportContactCode"
             ]
           },
           "brigadeIds": {
@@ -2947,6 +3315,24 @@
           },
           "history": {
             "$ref": "#/components/schemas/HistoryView"
+          },
+          "triageReasonCode": {
+            "type": "string",
+            "description": "triage.p1, triage.p1.arrest, triage.p2 veya triage.p3."
+          },
+          "triageReasonFactors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "triage.factor.* anahtarları, {factors} yer tutucusunu sırayla doldurur."
+          },
+          "readinessLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "readiness ile aynı sırada çevrilmiş etiketler."
           }
         },
         "required": [
@@ -2985,7 +3371,22 @@
                 "type": "string"
               },
               "message": {
-                "type": "string"
+                "type": "string",
+                "description": "Seçilen dilde ileti (varsayılan tk)."
+              },
+              "messageKey": {
+                "type": "string",
+                "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
+              },
+              "params": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                "description": "Şablon yer tutucu değerleri."
               }
             },
             "required": [
@@ -3123,6 +3524,26 @@
           },
           "triageReason": {
             "type": "string"
+          },
+          "humanText": {
+            "type": "string",
+            "description": "text kodunun seçilen dilde okunabilir özeti."
+          },
+          "humanTextCode": {
+            "type": "string",
+            "enum": [
+              "sms.human"
+            ]
+          },
+          "triageReasonCode": {
+            "type": "string",
+            "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
+          },
+          "triageReasonFactors": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -3202,6 +3623,10 @@
           "at": {
             "type": "string",
             "format": "date-time"
+          },
+          "textCode": {
+            "type": "string",
+            "description": "preset.* anahtarı."
           }
         },
         "required": [
@@ -3209,7 +3634,8 @@
           "from",
           "presetId",
           "text",
-          "at"
+          "at",
+          "textCode"
         ]
       },
       "Preset": {
@@ -3237,12 +3663,18 @@
               "min",
               "max"
             ]
+          },
+          "key": {
+            "type": "string",
+            "description": "preset.* anahtarı."
           }
         },
         "required": [
           "id",
+          "key",
           "text"
-        ]
+        ],
+        "description": "text seçilen dilde döner. floor_n şablonu {n} yer tutucusunu korur."
       },
       "Analytics": {
         "type": "object",
@@ -3686,6 +4118,17 @@
           },
           "complete": {
             "type": "boolean"
+          },
+          "reasonCode": {
+            "type": "string",
+            "description": "news2.na.child veya news2.na.pregnant."
+          },
+          "riskLabel": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Çevrilmiş risk etiketi."
           }
         },
         "required": [
@@ -3769,6 +4212,24 @@
           },
           "text": {
             "type": "string"
+          },
+          "codes": {
+            "type": "object",
+            "description": "Çevrilen alanların sözlük anahtarları.",
+            "properties": {
+              "source": {
+                "type": "string"
+              },
+              "department": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            }
           }
         },
         "required": [
@@ -3783,9 +4244,7 @@
         "properties": {
           "label": {
             "type": "string",
-            "enum": [
-              "Fictional demo data"
-            ]
+            "description": "Kurgusal demo verisi etiketi, seçilen dilde (labelCode history.label)."
           },
           "demoId": {
             "type": "string"
@@ -3807,6 +4266,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "labelCode": {
+            "type": "string",
+            "enum": [
+              "history.label"
+            ]
           }
         },
         "required": [
@@ -3854,6 +4319,23 @@
           "reason": {
             "type": "string",
             "example": "brigade-3 Cardiology — 6 min, profile matches"
+          },
+          "reasonCode": {
+            "type": "string",
+            "description": "rec.brigade.reason, rec.hospital.reason veya rec.hospital.reason.busy."
+          },
+          "reasonParams": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "description": "Şablon yer tutucu değerleri."
+          },
+          "profileLabel": {
+            "type": "string"
           }
         }
       },
@@ -3897,6 +4379,20 @@
               },
               "reason": {
                 "type": "string"
+              },
+              "reasonCode": {
+                "type": "string",
+                "description": "rec.dual.single veya rec.dual.both."
+              },
+              "reasonParams": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "number"
+                  ]
+                },
+                "description": "Şablon yer tutucu değerleri."
               }
             }
           }
@@ -3922,6 +4418,20 @@
           },
           "reason": {
             "type": "string"
+          },
+          "reasonCode": {
+            "type": "string",
+            "description": "rec.brigade.reason, rec.hospital.reason veya rec.hospital.reason.busy."
+          },
+          "reasonParams": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "description": "Şablon yer tutucu değerleri."
           }
         }
       },
@@ -4029,9 +4539,7 @@
         "properties": {
           "label": {
             "type": "string",
-            "enum": [
-              "Fictional demo data"
-            ]
+            "description": "Kurgusal demo verisi etiketi, seçilen dilde (labelCode history.label)."
           },
           "result": {
             "type": "string",
@@ -4063,6 +4571,16 @@
                 }
               }
             }
+          },
+          "labelCode": {
+            "type": "string",
+            "enum": [
+              "history.label"
+            ]
+          },
+          "messageCode": {
+            "type": "string",
+            "description": "history.none, history.several veya history.single."
           }
         }
       },
@@ -4128,8 +4646,178 @@
           },
           "note": {
             "type": "string"
+          },
+          "smsTextCode": {
+            "type": "string",
+            "description": "family.sms"
+          },
+          "smsTextParams": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "description": "Şablon yer tutucu değerleri."
+          },
+          "noteCode": {
+            "type": "string",
+            "description": "family.note"
           }
         }
+      },
+      "DemoScenario": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "stageLocation": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "defaultLanguage": {
+            "type": "string",
+            "enum": [
+              "tk",
+              "ru",
+              "en"
+            ]
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "tk",
+                "ru",
+                "en"
+              ]
+            }
+          },
+          "actors": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "patient": {
+                "type": "string"
+              },
+              "volunteerCpr": {
+                "type": "string"
+              },
+              "volunteerAed": {
+                "type": "string"
+              },
+              "dispatcher": {
+                "type": "string"
+              },
+              "driver": {
+                "type": "string"
+              },
+              "medic": {
+                "type": "string"
+              },
+              "hospital": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "patient",
+              "volunteerCpr",
+              "volunteerAed",
+              "dispatcher",
+              "driver",
+              "medic",
+              "hospital"
+            ]
+          },
+          "brigadeId": {
+            "type": "string",
+            "description": "driver-1 ve medic-1 ekibi, arrest için önerilen reanimation ekibi."
+          },
+          "triageAnswers": {
+            "$ref": "#/components/schemas/TriageAnswers"
+          },
+          "expected": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "priority": {
+                "$ref": "#/components/schemas/Priority"
+              },
+              "suspectedArrest": {
+                "type": "boolean"
+              },
+              "invitees": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "actorId": {
+                      "type": "string"
+                    },
+                    "distanceM": {
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "actorId",
+                    "distanceM"
+                  ]
+                }
+              },
+              "aedRunner": {
+                "type": "string"
+              },
+              "aedId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "priority",
+              "suspectedArrest",
+              "invitees",
+              "aedRunner",
+              "aedId"
+            ]
+          },
+          "history": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "firstName": {
+                "type": "string"
+              },
+              "lastName": {
+                "type": "string"
+              },
+              "demoId": {
+                "type": "string"
+              },
+              "entryIds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "firstName",
+              "lastName",
+              "demoId",
+              "entryIds"
+            ]
+          }
+        },
+        "required": [
+          "stageLocation",
+          "defaultLanguage",
+          "languages",
+          "actors",
+          "brigadeId",
+          "triageAnswers",
+          "expected",
+          "history"
+        ]
       }
     },
     "responses": {
@@ -4221,6 +4909,33 @@
               "$ref": "#/components/schemas/Error"
             }
           }
+        }
+      }
+    },
+    "parameters": {
+      "Lang": {
+        "name": "lang",
+        "in": "query",
+        "required": false,
+        "description": "Yanıt dili. Sıra: lang sorgusu, oturum dili, Accept-Language, varsayılan tk (Türkmence). Geçersiz değer 400.",
+        "schema": {
+          "type": "string",
+          "enum": [
+            "tk",
+            "ru",
+            "en"
+          ],
+          "default": "tk"
+        }
+      },
+      "AcceptLanguage": {
+        "name": "Accept-Language",
+        "in": "header",
+        "required": false,
+        "description": "tk, ru veya en etiketleri (q değerleri gözetilir). Bilinmeyen etiketler ve * yok sayılır.",
+        "schema": {
+          "type": "string",
+          "example": "ru-RU,ru;q=0.9,en;q=0.8"
         }
       }
     }

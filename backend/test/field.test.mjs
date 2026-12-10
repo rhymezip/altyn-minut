@@ -36,7 +36,7 @@ async function withApp(run) {
     await once(app.server, 'listening');
     const address = `http://127.0.0.1:${app.server.address().port}`;
     async function request(path, { method = 'GET', token, data, key } = {}) {
-      const headers = {};
+      const headers = { 'Accept-Language': 'en' };
       if (token) headers.Authorization = `Bearer ${token}`;
       if (key) headers['Idempotency-Key'] = key;
       if (data !== undefined) headers['Content-Type'] = 'application/json';
@@ -86,12 +86,12 @@ test('triage follows the concept table and unknown never lowers priority', () =>
     ['heart', 'no', 'unknown', 'unknown', 'P1', true],
   ];
   for (const [category, conscious, breathing, redFlag, priority, suspectedArrest] of rows) {
-    const result = triage({ category, conscious, breathing, redFlag });
+    const result = triage({ category, conscious, breathing, redFlag }, 'en');
     assert.equal(result.priority, priority, `${category}/${conscious}/${breathing}/${redFlag}`);
     assert.equal(result.suspectedArrest, suspectedArrest, `${category}/${conscious}/${breathing}/${redFlag}`);
     assert.match(result.reason, new RegExp(`^${priority}: `));
   }
-  assert.match(triage({ category: 'heart', conscious: 'no', breathing: 'no', redFlag: 'no' }).reason,
+  assert.match(triage({ category: 'heart', conscious: 'no', breathing: 'no', redFlag: 'no' }, 'en').reason,
     /unconscious.*Suspected cardiac arrest/);
 });
 
@@ -227,7 +227,9 @@ test('decline hides the case, and status updates reach the right roles without i
     await act('dispatcher-1', id, 'dispatch', { brigadeId: 'brigade-1' });
 
     const patient = (await view('patient-1', id)).data;
-    assert.deepEqual(patient.volunteerSupport, { count: 2, stage: 'cpr_started' });
+    assert.deepEqual(
+      { count: patient.volunteerSupport.count, stage: patient.volunteerSupport.stage, code: patient.volunteerSupport.textCode },
+      { count: 2, stage: 'cpr_started', code: 'support.stage.cpr_started' });
     assert.equal(JSON.stringify(patient).includes('volunteer-'), false, 'no volunteer identity for the patient');
     const dispatcher = (await view('dispatcher-1', id)).data;
     const cpr = dispatcher.volunteers.find(item => item.role === 'cpr');

@@ -29,7 +29,7 @@ async function withApp(run) {
     await once(app.server, 'listening');
     const address = `http://127.0.0.1:${app.server.address().port}`;
     const request = async (path, { method = 'GET', token, data, key } = {}) => {
-      const headers = {};
+      const headers = { 'Accept-Language': 'en' };
       if (token) headers.Authorization = `Bearer ${token}`;
       if (key) headers['Idempotency-Key'] = key;
       if (data !== undefined) headers['Content-Type'] = 'application/json';

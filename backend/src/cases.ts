@@ -3,7 +3,8 @@ import type { PoolClient, QueryResultRow } from 'pg';
 import { computeAnalytics, type AuditFacts, type CaseFacts } from './analytics.js';
 import { seedFixtures } from './database.js';
 import { DEMO_LABEL, findDemoRecord, searchDemoRecords, type DemoEntry } from './demoHistory.js';
-import { localDate } from './geo.js';
+import { localDate, localHour } from './geo.js';
+import { smsUri, type MedicalId } from './medicalId.js';
 import { presetsFor, renderPreset } from './presets.js';
 import {
   ambulanceEta, MAX_ACCEPTED, nextRole, planAed, selectInvitees, type VolunteerCandidate,
@@ -18,6 +19,8 @@ import { computeNews2, type News2, type PatientGroup, type Vitals } from './news
 import {
   etaMinutes, readinessFor, recommendBrigades, recommendHospitals, type Readiness,
 } from './recommend.js';
+import { suggestPrepositioning, SYNTHETIC_LABEL, COVERAGE_KM } from './prepositioning.js';
+import type { SimAmbulance, SimVolunteer } from './simulation.js';
 import { triage } from './triage.js';
 
 type CaseRow = {
@@ -68,6 +71,12 @@ type HistoryRow = { demo_id: string; confirmed_at: string; shared_entry_ids: str
 
 export interface VitalsInput {
   vitals: Vitals; patientGroup?: PatientGroup; checklist?: Record<string, boolean>; notes?: string;
+}
+export interface NewCaseInput extends NewCase { medicalId?: MedicalId; medicalIdSource?: 'app' | 'qr' }
+export type SimulationInfo = { running: boolean; speed: number };
+export interface SimulationSnapshot {
+  patient: Point; priority: Priority; dispatched: boolean; crewStatus: CrewStatus | null; brigadeId: string | null;
+  ambulances: SimAmbulance[]; volunteers: SimVolunteer[];
 }
 export interface CapabilityInput { capabilities?: Partial<Record<Capability, boolean>>; load?: Load }
 
@@ -140,6 +149,9 @@ export interface CaseView {
   priorityReviewSuggested?: boolean;
   callCard?: { checklist: Record<string, boolean>; notes?: string };
   history?: HistoryView;
+  medicalIdAttached?: boolean;
+  medicalId?: MedicalId;
+  simulation?: SimulationInfo;
 }
 
 const groupFor = (category: Category): PatientGroup => (
@@ -147,7 +159,11 @@ const groupFor = (category: Category): PatientGroup => (
 );
 
 export class Cases {
-  constructor(private readonly db: PoolClient, private readonly clock: () => Date = () => new Date()) {}
+  constructor(
+    private readonly db: PoolClient,
+    private readonly clock: () => Date = () => new Date(),
+    private readonly simulationInfo: (id: string) => SimulationInfo | undefined = () => undefined,
+  ) {}
 
   private async all<T extends QueryResultRow>(sql: string, ...params: unknown[]): Promise<T[]> {
     return (await this.db.query<T>(sql, params)).rows;
@@ -245,7 +261,7 @@ export class Cases {
     return item ?? notFound();
   }
 
-  async create(actor: Actor, key: string, input: NewCase): Promise<{ created: boolean; item: CaseView }> {
+  async create(actor: Actor, key: string, input: NewCaseInput): Promise<{ created: boolean; item: CaseView }> {
     if (actor.role !== 'patient') forbidden();
     const fingerprint = createHash('sha256').update(JSON.stringify(input)).digest('hex');
     const previous = await this.first<{ id: string; request_hash: string }>(
@@ -267,9 +283,11 @@ export class Cases {
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'open', $10, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
     `, id, actor.id, key, fingerprint, input.category, result.priority, result.suspectedArrest,
       input.location.lat, input.location.lng, now, input.source, input.conscious, input.breathing,
-      input.redFlag, result.suspectedArrest, result.reason, input.cantSpeak, input.medicalIdConsent,
+      input.redFlag, result.suspectedArrest, result.reason, input.cantSpeak,
+      input.medicalIdConsent || input.medicalId !== undefined,
       input.createdOffline ?? null);
     const invited = result.suspectedArrest ? await this.invite(id, input.location, now) : [];
+    if (input.medicalId) await this.storeMedicalId(actor, id, input.medicalId, input.medicalIdSource ?? 'app', now);
     await this.audit(actor, id, 'create', {
       source: input.source, priority: result.priority, suspectedArrest: result.suspectedArrest,
       invited: invited.length, ...(input.createdOffline ? { createdOffline: input.createdOffline } : {}),
@@ -641,12 +659,133 @@ export class Cases {
     if (row.status === 'closed') conflict('A closed case cannot be changed.');
     const hospital = (await this.hospitalList()).find(item => item.id === row.hospital_id)
       ?? conflict('Select a hospital before notifying family.');
+    const smsText = `Altyn Minut: your relative is being taken to ${hospital.label}. `
+      + 'Please go to the hospital reception. This is an automatic message without medical details.';
+    const contact = (await this.medicalIdOf(id))?.emergencyContact;
     await this.audit(actor, id, 'family_notification', { hospitalId: hospital.id, consent: true });
     return {
       hospitalName: hospital.label,
-      smsText: `Altyn Minut: your relative is being taken to ${hospital.label}. `
-        + 'Please go to the hospital reception. This is an automatic message without medical details.',
+      smsText,
       note: 'Opens a pre-filled SMS; the sender taps send.',
+      ...(contact ? { recipient: { name: contact.name, phone: contact.phone }, smsUri: smsUri(contact.phone, smsText) } : {}),
+    };
+  }
+
+  // ---- QR Medical ID -------------------------------------------------------------------------------------
+
+  private async medicalIdOf(id: string): Promise<MedicalId | undefined> {
+    return (await this.first<{ data: MedicalId }>('SELECT data FROM medical_ids WHERE case_id = $1', id))?.data;
+  }
+
+  private async storeMedicalId(actor: Actor, id: string, data: MedicalId, source: 'app' | 'qr', now: string) {
+    await this.run(`
+      INSERT INTO medical_ids (case_id, data, source, updated_at) VALUES ($1, $2, $3, $4)
+      ON CONFLICT (case_id) DO UPDATE SET data = excluded.data, source = excluded.source, updated_at = excluded.updated_at
+    `, id, JSON.stringify(data), source, now);
+    // Audit never carries the medical data itself.
+    await this.audit(actor, id, source === 'qr' ? 'medical_id_from_qr' : 'medical_id_set', { consent: true }, now);
+  }
+
+  /** Owner patient attaches (consent) or revokes (no consent, data deleted) the medical ID of an open case. */
+  async setMedicalId(actor: Actor, id: string, medicalId: MedicalId | null): Promise<CaseView> {
+    if (actor.role !== 'patient') forbidden();
+    const row = await this.find(id);
+    if (row.patient_id !== actor.id) notFound();
+    if (row.status === 'closed') conflict('This case is closed.');
+    const now = this.clock().toISOString();
+    if (medicalId) {
+      await this.run('UPDATE cases SET medical_id_consent = TRUE WHERE id = $1', id);
+      await this.storeMedicalId(actor, id, medicalId, 'app', now);
+    } else {
+      await this.run('UPDATE cases SET medical_id_consent = FALSE WHERE id = $1', id);
+      await this.run('DELETE FROM medical_ids WHERE case_id = $1', id);
+      await this.audit(actor, id, 'medical_id_revoked', { consent: false }, now);
+    }
+    return this.get(actor, id);
+  }
+
+  /**
+   * Medical ID visibility: owner patient, the primary brigade's medic and the pre-alerted hospital (while it is
+   * the target, case not closed). The dispatcher gets only the attached flag. Volunteers and drivers get nothing.
+   */
+  private async projectExtras(actor: Actor, row: CaseRow, view: CaseView, link: CrewLink | undefined) {
+    const stored = await this.medicalIdOf(row.id);
+    const open = row.status !== 'closed';
+    if (actor.role === 'dispatcher') {
+      view.medicalIdAttached = stored !== undefined;
+    } else if (actor.role === 'patient') {
+      view.medicalIdAttached = stored !== undefined;
+      if (stored) view.medicalId = stored;
+    } else if (stored && open && ((actor.role === 'medic' && link?.primary)
+      || (actor.role === 'hospital' && row.hospital_id === hospitalActorFacility[actor.id]))) {
+      view.medicalIdAttached = true;
+      view.medicalId = stored;
+    }
+    if (['patient', 'dispatcher', 'medic'].includes(actor.role)) {
+      const simulation = this.simulationInfo(row.id);
+      if (simulation && open) view.simulation = simulation;
+    }
+  }
+
+  // ---- Demo simulation and pre-positioning -----------------------------------------------------------------
+
+  /** Dispatcher start/stop gate: validates the case and writes the audit entry. */
+  async simulationControl(actor: Actor, id: string, action: 'start' | 'stop', speed: number): Promise<void> {
+    if (actor.role !== 'dispatcher') forbidden();
+    const row = await this.find(id);
+    if (action === 'start' && row.status === 'closed') conflict('This case is closed.');
+    await this.audit(actor, id, action === 'start' ? 'simulation_start' : 'simulation_stop',
+      action === 'start' ? { speed } : undefined);
+  }
+
+  /** Everything one simulator tick needs. Undefined once the case is closed, cancelled or gone. */
+  async simulationSnapshot(id: string): Promise<SimulationSnapshot | undefined> {
+    const row = await this.first<CaseRow>('SELECT * FROM cases WHERE id = $1', id);
+    if (!row || row.status === 'closed' || row.lat === null || row.lng === null) return;
+    const positions = await this.all<{ responder: string; lat: number; lng: number }>(
+      'SELECT responder, lat, lng FROM positions WHERE case_id = $1', id);
+    const aeds = new Map((await this.all<{ data: Aed }>("SELECT data FROM facilities WHERE kind = 'aed'"))
+      .map(item => [item.data.id, item.data.location]));
+    const events = await this.all<EventRow>(
+      'SELECT actor_id, status, at FROM volunteer_events WHERE case_id = $1 ORDER BY seq', id);
+    const ambulances: SimAmbulance[] = positions
+      .filter(item => item.responder === 'ambulance' || item.responder === 'ambulance2')
+      .map(item => ({
+        responder: item.responder as 'ambulance' | 'ambulance2', position: { lat: item.lat, lng: item.lng },
+      }));
+    const volunteers: SimVolunteer[] = [];
+    for (const assignment of await this.assignments(id)) {
+      const position = positions.find(item => item.responder === `${assignment.role}:${assignment.actor_id}`);
+      if (!position) continue;
+      const aed = assignment.aed_id ? aeds.get(assignment.aed_id) : undefined;
+      volunteers.push({
+        actorId: assignment.actor_id, role: assignment.role, position: { lat: position.lat, lng: position.lng },
+        ...(aed ? { aed } : {}),
+        events: events.filter(item => item.actor_id === assignment.actor_id).map(item => item.status),
+      });
+    }
+    return {
+      patient: { lat: row.lat, lng: row.lng }, priority: row.priority, dispatched: row.brigade_id !== null,
+      crewStatus: row.crew_status, brigadeId: row.brigade_id, ambulances, volunteers,
+    };
+  }
+
+  /** Simulator position write: no per-tick audit entry, the start and stop are audited instead. */
+  simulationMove(id: string, responder: string, point: Point) {
+    return this.recordPosition(id, responder, point);
+  }
+
+  async prepositioning(actor: Actor, hour?: number) {
+    if (actor.role !== 'dispatcher') forbidden();
+    const taken = await this.busyBrigades();
+    const free = brigades.filter(item => !taken.has(item.id))
+      .map(item => ({ id: item.id, label: item.label, location: item.location }));
+    const at = hour ?? localHour(this.clock());
+    return {
+      hour: at, window: [(at + 23) % 24, at, (at + 1) % 24], estimate: true as const, synthetic: true as const,
+      label: SYNTHETIC_LABEL, coverageKm: COVERAGE_KM, freeBrigades: free.map(item => item.id),
+      ...suggestPrepositioning(at, free),
+      note: 'Decision support only. Nothing moves automatically; the dispatcher decides.',
     };
   }
 
@@ -784,6 +923,7 @@ export class Cases {
       }
     }
     if (['dispatcher', 'medic', 'hospital'].includes(actor.role)) await this.addClinical(actor, row, view);
+    await this.projectExtras(actor, row, view, link);
     return view;
   }
 

@@ -1,6 +1,9 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
-import { Cases, type CapabilityInput, type VitalsInput } from './cases.js';
+import { Cases, type CapabilityInput, type NewCaseInput, type VitalsInput } from './cases.js';
+import { decodeQr, encodeQr, QR_PREFIX, validateMedicalId } from './medicalId.js';
+import { Simulator, type SimulatorOptions } from './simulator.js';
+import { MAX_SPEED, MIN_SPEED } from './simulation.js';
 import { consciousnessLevels, type PatientGroup, type Vitals } from './news2.js';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Database } from './database.js';
@@ -15,7 +18,7 @@ import { triage } from './triage.js';
 const MAX_BODY_BYTES = 8 * 1024;
 const TOKEN_LIFETIME = 12 * 60 * 60 * 1000;
 const DEMO_PIN = '2026';
-const CASE_PATH = /^\/api\/cases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/(accept|decline|dispatch|location|pre-alert|ready|close|cancel|worsened|messages|volunteer-status|crew-status|debrief|recommendation|hospital-recommendation|vitals|priority|history\/search|history\/confirm|history\/share|family-notification))?$/;
+const CASE_PATH = /^\/api\/cases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/(accept|decline|dispatch|location|pre-alert|ready|close|cancel|worsened|messages|volunteer-status|crew-status|debrief|recommendation|hospital-recommendation|vitals|priority|history\/search|history\/confirm|history\/share|family-notification|medical-id))?$/;
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
 
@@ -137,19 +140,39 @@ function offlineTimestamp(value: unknown): string {
 }
 
 /** Server-side triage: the client sends answers, never a priority. */
-function input(data: JsonObject, offline = false): NewCase {
+function input(data: JsonObject, offline = false): NewCaseInput {
   fields(data, [...TRIAGE_FIELDS, 'location', 'locationConsent', 'source', 'cantSpeak', 'medicalIdConsent',
-    ...(offline ? ['createdOffline'] : [])]);
+    ...(offline ? ['createdOffline'] : ['medicalId', 'qrPayload'])]);
   if (data.locationConsent !== true) invalid('Location consent is required for the synthetic demo.');
   if (offline && data.source !== undefined && data.source !== 'sms') invalid('Synced offline calls have source sms.');
-  const result: NewCase = {
+  const result: NewCaseInput = {
     ...triageAnswers(data),
     location: point(object(data.location)), locationConsent: true,
     source: offline ? 'sms' : data.source === undefined ? 'app' : choice(data, 'source', sources),
     cantSpeak: flag(data, 'cantSpeak'), medicalIdConsent: flag(data, 'medicalIdConsent'),
   };
   if (offline) result.createdOffline = offlineTimestamp(data.createdOffline);
+  medicalIdFields(data, result);
   return result;
+}
+
+/**
+ * QR Medical ID on creation. An explicit `medicalId` needs `medicalIdConsent: true`. A `qrPayload` (source qr)
+ * is decoded server side; the owner printing the sticker implies consent, which is still stored explicitly.
+ */
+function medicalIdFields(data: JsonObject, result: NewCaseInput) {
+  if (data.medicalId !== undefined && data.qrPayload !== undefined) invalid('Send either medicalId or qrPayload.');
+  if (data.medicalId !== undefined) {
+    if (result.medicalIdConsent !== true) invalid('medicalId requires medicalIdConsent: true.');
+    result.medicalId = validateMedicalId(data.medicalId);
+    result.medicalIdSource = 'app';
+  }
+  if (data.qrPayload !== undefined) {
+    if (result.source !== 'qr') invalid('qrPayload requires source qr.');
+    result.medicalId = decodeQr(data.qrPayload);
+    result.medicalIdSource = 'qr';
+    result.medicalIdConsent = true;
+  }
 }
 
 function smsCode(data: JsonObject) {
@@ -261,7 +284,7 @@ function validPin(value: string) {
   return left.length === right.length && timingSafeEqual(left, right);
 }
 
-export async function createApp(options: { databaseUrl: string; origins?: string[] }) {
+export async function createApp(options: { databaseUrl: string; origins?: string[]; simulation?: SimulatorOptions }) {
   const db = new Database(options.databaseUrl);
   try {
     await db.migrate();
@@ -269,8 +292,9 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     await db.close();
     throw error;
   }
-  const read = <T>(run: (cases: Cases) => Promise<T>) => db.read(client => run(new Cases(client)));
-  const write = <T>(run: (cases: Cases) => Promise<T>) => db.write(client => run(new Cases(client)));
+  const read = <T>(run: (cases: Cases) => Promise<T>) => db.read(client => run(new Cases(client, undefined, sim.info)));
+  const write = <T>(run: (cases: Cases) => Promise<T>): Promise<T> => db.write(client => run(new Cases(client, undefined, sim.info)));
+  const sim: Simulator = new Simulator(write, () => void publishAll(), options.simulation);
   const origins = new Set(options.origins ?? DEFAULT_ORIGINS);
   const sessions = new Map<string, Session>();
   const subscriptions = new Set<Subscription>();
@@ -423,8 +447,41 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     if (method === 'POST' && pathname === '/api/demo/reset') {
       fields(await body(request), []);
       if (process.env.DEMO_RESET === '0') throw new ApiError(403, 'FORBIDDEN', 'Demo reset is disabled.');
+      sim.stopAll();
       send(response, 200, await write(cases => cases.reset(actor)));
       void publishAll();
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/demo/simulation') {
+      const data = await body(request);
+      fields(data, ['caseId', 'action', 'speed']);
+      if (process.env.DEMO_SIMULATION === '0') throw new ApiError(403, 'FORBIDDEN', 'Demo simulation is disabled.');
+      const caseId = requiredString(data, 'caseId');
+      if (!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(caseId)) invalid('caseId must be a UUID.');
+      const action = choice(data, 'action', ['start', 'stop'] as const);
+      const speed = ranged(data, 'speed', MIN_SPEED, MAX_SPEED) ?? 1;
+      await write(cases => cases.simulationControl(actor, caseId, action, speed));
+      if (action === 'start') sim.start(caseId, speed);
+      else sim.stop(caseId);
+      send(response, 200, { caseId, running: action === 'start', speed });
+      void publishAll();
+      return;
+    }
+    if (method === 'GET' && pathname === '/api/prepositioning') {
+      const raw = new URL(request.url ?? '/', 'http://localhost').searchParams.get('hour');
+      if (raw !== null && !/^(?:[0-9]|1[0-9]|2[0-3])$/.test(raw)) invalid('hour must be an integer from 0 to 23.');
+      send(response, 200, await read(cases => cases.prepositioning(actor, raw === null ? undefined : Number(raw))));
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/medical-id/qr') {
+      if (actor.role !== 'patient') throw new ApiError(403, 'FORBIDDEN', 'This action is unavailable for this role.');
+      const data = await body(request);
+      fields(data, ['medicalId']);
+      const medicalId = validateMedicalId(data.medicalId);
+      send(response, 200, {
+        payload: encodeQr(medicalId), format: QR_PREFIX, synthetic: true,
+        note: 'Demo only: the QR carries the data itself. Print synthetic data only. Production would put an opaque ID in the QR.',
+      });
       return;
     }
     if (method === 'POST' && pathname === '/api/cases/sms-code') {
@@ -541,6 +598,15 @@ export async function createApp(options: { databaseUrl: string; origins?: string
           }
           return cases.shareHistory(actor, id, ids as string[]);
         }
+        case 'medical-id':
+          fields(data, ['medicalId', 'consent']);
+          if (data.consent === true) {
+            if (data.medicalId === undefined) invalid('medicalId is required with consent: true.');
+            return cases.setMedicalId(actor, id, validateMedicalId(data.medicalId));
+          }
+          if (data.consent !== false) invalid('consent must be true or false.');
+          if (data.medicalId !== undefined) invalid('Revoking consent takes no medicalId.');
+          return cases.setMedicalId(actor, id, null);
         case 'family-notification':
           fields(data, ['consent']);
           consent(data);
@@ -602,6 +668,7 @@ export async function createApp(options: { databaseUrl: string; origins?: string
   function close() {
     stopping ??= (async () => {
       clearInterval(heartbeat);
+      await sim.dispose();
       for (const socket of sockets.clients) socket.terminate();
       await new Promise<void>(resolve => sockets.close(() => resolve()));
       await new Promise<void>((resolve, reject) => {
@@ -615,5 +682,5 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     })();
     return stopping;
   }
-  return { server, close };
+  return { server, close, simulator: sim };
 }

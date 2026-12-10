@@ -2071,6 +2071,217 @@
           }
         }
       }
+    },
+    "/api/medical-id/qr": {
+      "post": {
+        "operationId": "createMedicalIdQr",
+        "summary": "QR çıkartması için AM1 yükü üretir (hasta, kurgusal veri)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QrRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QrPayload"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/cases/{id}/medical-id": {
+      "post": {
+        "operationId": "setMedicalId",
+        "summary": "Tıbbi kimlik ekler veya onayı geri çekip siler (vaka sahibi hasta)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MedicalIdInput"
+              },
+              "example": {
+                "consent": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/demo/simulation": {
+      "post": {
+        "operationId": "controlSimulation",
+        "summary": "Hareket simülatörünü başlat veya durdur (dispeçer, DEMO_SIMULATION != 0)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationRequest"
+              },
+              "example": {
+                "caseId": "00000000-0000-4000-8000-000000000000",
+                "action": "start",
+                "speed": 5
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SimulationState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/prepositioning": {
+      "get": {
+        "operationId": "getPrepositioning",
+        "summary": "Ön konumlandırma önerisi (dispeçer, sentetik geçmiş, tahmin)",
+        "parameters": [
+          {
+            "name": "hour",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 23
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Prepositioning"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
     }
   },
   "x-websocket": {
@@ -2503,6 +2714,14 @@
           "medicalIdConsent": {
             "type": "boolean",
             "default": false
+          },
+          "medicalId": {
+            "$ref": "#/components/schemas/MedicalId"
+          },
+          "qrPayload": {
+            "type": "string",
+            "maxLength": 2400,
+            "description": "AM1: yükü. Yalnız source qr ile, medicalId ile birlikte değil. Onam örtük, medicalIdConsent true saklanır."
           }
         },
         "required": [
@@ -2947,6 +3166,15 @@
           },
           "history": {
             "$ref": "#/components/schemas/HistoryView"
+          },
+          "medicalIdAttached": {
+            "type": "boolean"
+          },
+          "medicalId": {
+            "$ref": "#/components/schemas/MedicalId"
+          },
+          "simulation": {
+            "$ref": "#/components/schemas/SimulationInfo"
           }
         },
         "required": [
@@ -4125,6 +4353,336 @@
           },
           "smsText": {
             "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "recipient": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              }
+            }
+          },
+          "smsUri": {
+            "type": "string",
+            "description": "sms:<telefon>?body=<metin>"
+          }
+        }
+      },
+      "MedicalId": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "bloodType",
+          "allergies",
+          "chronicConditions"
+        ],
+        "description": "Kurgusal demo verisi. Listeler en çok 8 öğe, öğe en çok 40 karakter.",
+        "properties": {
+          "bloodType": {
+            "type": "string",
+            "enum": [
+              "A+",
+              "A-",
+              "B+",
+              "B-",
+              "AB+",
+              "AB-",
+              "O+",
+              "O-",
+              "unknown"
+            ]
+          },
+          "allergies": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "chronicConditions": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "medications": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 40
+            }
+          },
+          "emergencyContact": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "phone"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "maxLength": 64
+              },
+              "phone": {
+                "type": "string",
+                "example": "+993 12 345678"
+              }
+            }
+          },
+          "birthYear": {
+            "type": "integer",
+            "minimum": 1900
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 120
+          }
+        }
+      },
+      "MedicalIdInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "consent"
+        ],
+        "description": "consent true ile medicalId zorunlu. consent false ile medicalId gönderilmez ve saklanan veri silinir.",
+        "properties": {
+          "medicalId": {
+            "$ref": "#/components/schemas/MedicalId"
+          },
+          "consent": {
+            "type": "boolean"
+          }
+        }
+      },
+      "QrRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "medicalId"
+        ],
+        "properties": {
+          "medicalId": {
+            "$ref": "#/components/schemas/MedicalId"
+          }
+        }
+      },
+      "QrPayload": {
+        "type": "object",
+        "properties": {
+          "payload": {
+            "type": "string",
+            "maxLength": 2400,
+            "pattern": "^AM1:[A-Za-z0-9_-]+$",
+            "description": "AM1: + base64url(JSON)."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "AM1:"
+            ]
+          },
+          "synthetic": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      },
+      "SimulationRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "caseId",
+          "action"
+        ],
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "start",
+              "stop"
+            ]
+          },
+          "speed": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 1
+          }
+        }
+      },
+      "SimulationInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "running",
+          "speed"
+        ],
+        "description": "Konumlar simülasyondan geliyor. Arayüz \"simülasyon\" etiketi göstermelidir.",
+        "properties": {
+          "running": {
+            "type": "boolean"
+          },
+          "speed": {
+            "type": "number"
+          }
+        }
+      },
+      "SimulationState": {
+        "type": "object",
+        "properties": {
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "speed": {
+            "type": "number"
+          }
+        }
+      },
+      "Prepositioning": {
+        "type": "object",
+        "description": "Karar desteği. Veri sentetik geçmiş çağrılardandır, tahmindir, hiçbir ekip otomatik hareket etmez.",
+        "properties": {
+          "hour": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23
+          },
+          "window": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "estimate": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "synthetic": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "coverageKm": {
+            "type": "number"
+          },
+          "freeBrigades": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "demand": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "districtId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "centroid": {
+                  "$ref": "#/components/schemas/Point"
+                },
+                "windowCalls": {
+                  "type": "integer"
+                },
+                "expectedCallsPerHour": {
+                  "type": "number"
+                },
+                "covered": {
+                  "type": "boolean"
+                },
+                "coveredBy": {
+                  "type": "string"
+                },
+                "suggestedMove": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "suggestions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "brigadeId": {
+                  "type": "string"
+                },
+                "brigadeLabel": {
+                  "type": "string"
+                },
+                "districtId": {
+                  "type": "string"
+                },
+                "districtName": {
+                  "type": "string"
+                },
+                "from": {
+                  "$ref": "#/components/schemas/Point"
+                },
+                "to": {
+                  "$ref": "#/components/schemas/Point"
+                },
+                "distanceKm": {
+                  "type": "number"
+                },
+                "estimatedMinutes": {
+                  "type": "number"
+                },
+                "reason": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "uncoveredDistricts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "unusedBrigades": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "note": {
             "type": "string"

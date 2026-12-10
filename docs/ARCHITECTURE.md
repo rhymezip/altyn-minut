@@ -14,6 +14,8 @@ flowchart LR
     DB[("PostgreSQL")]
     VIEW["Rol bazlı veri görünümü"]
     WS["WebSocket vaka anlık görüntüleri"]
+    I18N["Yerelleştirme (tk, ru, en)"]
+    SIM["Hareket simülatörü (bellek içi)"]
 
     UI -->|"REST / Bearer"| HTTP
     UI --- MAP
@@ -24,6 +26,8 @@ flowchart LR
     AUTH --> VIEW
     VIEW -->|"HTTP JSON"| UI
     VIEW --> WS
+    I18N --> VIEW
+    SIM -->|"yazma işlemi"| RULES
     WS -->|"Yetkili vaka anlık görüntüsü"| UI
 ```
 
@@ -31,6 +35,8 @@ flowchart LR
 - **HTTP katmanı** JSON isteklerini doğrular, oturumdan aktörü çıkarır ve komutu ilgili rol ile vaka üzerinde kontrol eder.
 - **PostgreSQL** vaka durumunun ortak kaynağıdır. Tek Node.js süreci tüm cihazların komutlarını aynı veri tabanında işler.
 - **Veri görünümü** her HTTP yanıtını ve WebSocket anlık görüntüsünü alıcının rolüne ve vakayla ilişkisine göre üretir. UI'da bir alanı gizlemek yetki kontrolünün parçası sayılmaz.
+- **Yerelleştirme** (`backend/src/i18n/`) insan tarafından okunan her metni `tk` (varsayılan), `ru` ve `en` sözlüklerinden üretir. `en.ts` anahtar kaynağıdır, `tk.ts` ve `ru.ts` aynı anahtarları zorunlu kılan türle yazılır, birim test yer tutucu uyumunu da denetler. Dil önceliği `?lang=` > oturum dili > `Accept-Language` > `tk`. `Cases` sınıfı istek başına dille oluşturulur: veritabanında çevrilmiş metin saklanmaz, gerekçeler ve mesajlar okuma sırasında kayıtlı cevaplardan ve anahtarlardan üretilir. Her metnin yanında makine kodu (`…Code`, `…Params`) ve hata gövdesinde `messageKey` döner. Anlık görüntü önbelleği aktör ve dil çiftine göre tutulur. Türkmence ve Rusça metinlerin ana dili konuşan biri tarafından okunması gerekir (dosya başlığında TODO).
+- **Hareket simülatörü** (`simulator.ts`, saf adım mantığı `simulation.ts`) süreç içinde, bellekte çalışan tek bir `setInterval` zamanlayıcısıdır (`unref`, `close()` ile temizlenir). Dispeçer `POST /api/demo/simulation` ile bir vaka için başlatır. Her saniyede tek yazma işleminde ambulans ve kabul eden gönüllülerin konumunu ilerletir ve mevcut komut yollarıyla gönüllü ve ekip durumlarını yazar (kendi izin kontrolleri geçerli). Durum veritabanında tutulmaz: çalışan simülasyonlar bellektedir, yeniden başlatmada kaybolur ve `demo/reset` ile durur. Başlat ve durdur denetime yazılır, tick konumları yazılmaz. Tick yazmaları dil üretmediği için varsayılan `tk` ile çalışır.
 - **WebSocket** canlı vaka listesini API ile aynı yetki sınırında taşır. İstemci yeniden bağlandığında sunucudan güncel listeyi alır.
 
 Yerel kurulumda PostgreSQL ayrı bir servis olarak çalışır. Node.js süreci HTTP ve WebSocket bağlantılarını birlikte yönetir. Tek uygulama süreci sayesinde canlı yayın için ek mesaj aracısı gerekmez. Çok süreçli işletim, dağıtık yayın, kalıcı oturumlar ve gerçek kurum entegrasyonları sonraki aşamanın konusudur.
@@ -93,6 +99,7 @@ stateDiagram-v2
 | `vitals` | Sağlık personelinin yaşam bulguları ve çağrı kartı kayıtları (NEWS2 okuma anında hesaplanır) |
 | `case_history` | Onaylanan kurgusal hasta geçmişi ve hastaneyle paylaşılan girdiler |
 | `hospital_state` | Hastane yetenek ve doluluk durumu (çalışma zamanı, yeniden başlatmada korunur) |
+| `medical_ids` | QR tıbbi kimlik: vaka başına tek satır (`data` JSONB, `source` app\|qr, zaman). Onay geri çekilince satır silinir, vaka silinince birlikte silinir (şema sürümü 4) |
 | `audit` | Vaka (boş olabilir), aktör, komut, zaman ve `detail` JSON bilgisi |
 | `schema_versions` | Uygulanmış veritabanı şema geçişleri |
 
@@ -102,18 +109,20 @@ PostgreSQL işlemleri atama, aşama, konum ve denetim izi değişikliklerini ayn
 
 | Rol | Erişim sınırı |
 | --- | --- |
-| Hasta | Yalnız kendisine ait çağrılar ve açık vakasının izleme görünümü |
+| Hasta | Yalnız kendisine ait çağrılar, açık vakasının izleme görünümü ve kendi tıbbi kimliği |
 | Gönüllü | Gönüllü çağrısına açık vakalar ve kendi görevi |
 | Dispeçer | Operasyon görünümü, ekip ataması ve vaka kapatma |
 | Sürücü | Atandığı ekibin vakaları ve ulaşım için gereken alanlar |
-| Sağlık personeli | Atandığı ekibin vakaları ve hastane ön bildirimi |
-| Hastane | Kendi kurumuna gönderilen ön bildirimler ve hazırlık durumu |
+| Sağlık personeli | Atandığı ekibin vakaları, hastane ön bildirimi ve (birincil ekip) tıbbi kimlik |
+| Hastane | Kendi kurumuna gönderilen ön bildirimler, hazırlık durumu ve (hedef olduğu sürece) tıbbi kimlik |
+
+Tıbbi kimlik onama bağlıdır: dispeçer yalnız `medicalIdAttached` bayrağını görür, gönüllü ve sürücü hiçbir şey görmez, denetim kaydı veri taşımaz. Demoda QR verinin kendisini taşır, üretimde opak kimlik taşıması gerekir.
 
 [API rehberi](API.md), sürücü, gönüllü ve hastane gibi kısıtlı rollerin kesin alanlarını açıklar. UI mümkün olan en küçük rol görünümüyle çalışır. Kapatma durumunda arayüz vaka koordinatlarını ve ekip izlerini haritadan kaldırır. Geç gelen bir istek veya önceki akıştan kalmış bir veri bu konumları tekrar göstermemelidir.
 
 ## Demo sınırı
 
-Konum ve rota bilgileri kurgusaldır. Harita işaretçileri, düz çizgiler ve sahne konum güncellemeleri simülasyondur. SMS numarası, gerçek gönderim ve çevrimdışı teslimat sahne kapsamına dahil değildir. Kardiyak arrest senaryosunda ön bildirim için kurgusal ICU yetkinliğine sahip hastane seçilir. NEWS2 ve diğer klinik puanlamalar, doğrulama ve klinik inceleme gerektiren sonraki çalışmalardır.
+Konum ve rota bilgileri kurgusaldır. Harita işaretçileri, düz çizgiler ve sahne konum güncellemeleri simülasyondur. Simülatör çalışırken vaka görünümü `simulation: {running, speed}` taşır ve arayüz bunu etiketlemelidir. Ön konumlandırma önerisi sabit tohumdan üretilmiş sentetik geçmiş çağrılara dayanır (`prepositioning.ts`), canlı analitiğe karışmaz ve yalnız tahmindir. SMS numarası, gerçek gönderim ve çevrimdışı teslimat sahne kapsamına dahil değildir. Kardiyak arrest senaryosunda ön bildirim için kurgusal ICU yetkinliğine sahip hastane seçilir. NEWS2 ve diğer klinik puanlamalar, doğrulama ve klinik inceleme gerektiren sonraki çalışmalardır.
 
 Canlı veriye geçiş kurum onayı, klinik doğrulama, hukuki inceleme, güvenlik değerlendirmesi ve erişim kayıtlarının tasarlanmasını gerektirir. Kaynak, TDLU yarışma şartnamesi md. 6.5–6.6 ve 11.4–11.5.
 

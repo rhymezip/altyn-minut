@@ -155,6 +155,15 @@ const migrations = [
       shared_entry_ids JSONB NOT NULL DEFAULT '[]'
     );
   `,
+  // QR Medical ID: consented medical data attached to a case (synthetic demo data only). Revoke deletes the row.
+  `
+    CREATE TABLE IF NOT EXISTS medical_ids (
+      case_id UUID PRIMARY KEY REFERENCES cases(id) ON DELETE CASCADE,
+      data JSONB NOT NULL,
+      source TEXT NOT NULL CHECK (source IN ('app','qr')),
+      updated_at TEXT NOT NULL
+    );
+  `,
 ];
 
 /** Idempotent fixture upsert: changed fixtures reach existing databases. */

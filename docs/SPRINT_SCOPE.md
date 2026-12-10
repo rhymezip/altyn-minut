@@ -11,6 +11,8 @@
 | 5 | Sağlık personeli ve hastane | Personel ICU yetkinlikli kurgusal hastaneye ön bildirim gönderir. Hastane hazır olduğunu bildirir. |
 | 6 | Dispeçer ve hasta | Dispeçer vakayı kapatır. Hastanın izleme ekranından konum paylaşımı kalkar. |
 
+Adım 3 ile 5 arasında dispeçer demo panelinden hareket simülatörünü önerilen hızla (`GET /api/demo/scenario` içindeki `simulation.recommendedSpeed`, şu an 3) başlatırsa gönüllüler yaklaşık 72–120 saniyede, ambulans yaklaşık 166 saniyede hasta konumuna varır, sahne yaklaşık 3 dakika sürer. Hasta isteğe bağlı olarak QR tıbbi kimliğini ekler, sağlık personeli ölçüm girer ve geçmişi hastaneyle paylaşır. Tüm akış kurgusal veriyle ve simülasyon etiketiyle gösterilir.
+
 Bu senaryo ekip içi entegrasyon kontrolü olarak da kullanılabilir. Seyirciye yalnız tamamlanmış işlevleri çalışır durumda gösterin. Maket harita, rota ve SMS ekranlarını simülasyon ibaresiyle sunun. Kaynak, TDLU yarışma şartnamesi md. 3.1 ve 8.4.
 
 ## İş bölümü
@@ -20,8 +22,15 @@ Bu senaryo ekip içi entegrasyon kontrolü olarak da kullanılabilir. Seyirciye 
 | Backend | Demo oturumları, yetkili vaka komutları, PostgreSQL kayıtları ve canlı rol görünümleri |
 | Frontend entegrasyonu | Serdar'ın React rol ekranları, Leaflet katmanları, bağlantı durumu ve sahne akışı |
 | Sunum simülasyonu | Tahmini harita hareketi, AED görevi, kurgusal hastane kapasitesi ve istenirse maket SMS ekranı |
-| Backend'de tamamlandı | Sunucu tarafı triyaj, gönüllü daveti, CPR ve AED görevleri, SMS kodu ve çevrimdışı senkron, hazır mesajlar, NEWS2 ve yaşam bulguları, ekip ve hastane önerisi, çift sevk, öncelik değiştirme, kurgusal hasta geçmişi, aile bildirimi, iptal, istatistikler, audit, gönüllü debrief ve demo sıfırlama |
+| Backend'de tamamlandı | Sunucu tarafı triyaj, gönüllü daveti, CPR ve AED görevleri, SMS kodu ve çevrimdışı senkron, hazır mesajlar, NEWS2 ve yaşam bulguları, ekip ve hastane önerisi, çift sevk, öncelik değiştirme, kurgusal hasta geçmişi, aile bildirimi, iptal, istatistikler, audit, gönüllü debrief ve demo sıfırlama. Ayrıca üç dilli (tk varsayılan, ru, en) sunucu metinleri ve makine kodları, herkese açık sahne senaryosu (`/api/demo/scenario`), QR tıbbi kimlik (onamlı, rol kısıtlı, aile SMS alıcısı), sunucu tarafı hareket simülatörü ve ön konumlandırma önerisi (sentetik geçmişten, karar desteği) |
 | Sonraki sprintler | PWA arayüzü ve çevrimdışı teslimat, klinik inceleme sonrası triyaj doğrulaması, gerçek rota ve kayıt sistemleri, eğitim |
+
+### Dürüst durum (kural 8.4)
+
+- **Gerçek değil, simülasyon:** hareket simülatörü düz çizgi ve sabit hızla konum üretir, gerçek GPS veya rota değildir. Ön konumlandırmanın verisi sentetik tohumdan üretilir, gerçek çağrı verisi değildir ve tahmindir. Kurgusal hastane geçmişi, kurgusal tıbbi kimlik ve hastane kapasiteleri de demo verisidir. SMS gerçekte gönderilmez, taslak açılır.
+- **Doğrulanmamış:** triyaj tablosu ve NEWS2 yorumları klinik olarak doğrulanmamıştır. Ambulans ve hastane önerileri tahmindir, karar dispeçerindedir.
+- **Demoya özgü kısıtlar:** QR tıbbi kimlik verinin kendisini taşır (üretimde opak kimlik olmalı). Oturumlar ve simülatör süreç belleğindedir, yeniden başlatmada kaybolur. Tek Node.js süreci varsayılır.
+- **Eksik veya yarım:** Türkmence ve Rusça metinler ana dili konuşan biri tarafından okunmadı (etkinlikten önce yapılmalı). Tıbbi kimlik QR için kamera ile okutma ön yüz işidir, backend yalnız yük üretir ve çözer. Psikolojik destek hattı numarası yer tutucudur. PWA ve gerçek çevrimdışı teslimat yoktur.
 
 Önce çağrı, iki gönüllü kabulü, dispeçer ataması, hastane ön bildirimi ve kapanışı çalıştırın. Sahneye çıkmadan önce farklı tarayıcı oturumlarıyla baştan sona prova yapın. Bağlantıyı kesip geri açarak açık vakanın güncel görünümle yeniden geldiğini ve kapanmış vaka konumlarının geri dönmediğini kontrol edin.
 

@@ -18,10 +18,16 @@ export function isLang(value: unknown): value is Lang {
 
 export const hasKey = (key: string): key is MessageKey => Object.hasOwn(en, key);
 
+/** Turkmen and Russian write decimals with a comma (0,67 km); English keeps the point. */
+function formatParam(value: string | number, lang: Lang): string {
+  if (typeof value === 'number' && !Number.isInteger(value) && lang !== 'en') return String(value).replace('.', ',');
+  return String(value);
+}
+
 /** Renders `key` in `lang`, replacing {name} placeholders; an unknown placeholder name stays as is. */
 export function t(key: MessageKey, params: Params = {}, lang: Lang = DEFAULT_LANG): string {
   return dictionaries[lang][key].replace(/\{(\w+)\}/g, (match, name: string) => (
-    Object.hasOwn(params, name) ? String(params[name]) : match
+    Object.hasOwn(params, name) ? formatParam(params[name], lang) : match
   ));
 }
 

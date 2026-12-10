@@ -126,9 +126,9 @@ export const en = {
   'rec.why.match': 'profile matches',
   'rec.why.general': 'general brigade for a specialised case (+4 min)',
   'rec.why.mismatch': 'profile mismatch (+8 min)',
-  'rec.brigade.reason': '{id} {profile} — {minutes} min, {why}',
+  'rec.brigade.reason': '{label} · {profile} — {minutes} min, {why}',
   'rec.dual.single': 'Single dispatch is sufficient.',
-  'rec.dual.both': '{exact} (right profile) is {gap} min slower than {nearest} (nearest): consider sending both.',
+  'rec.dual.both': '{exactLabel} (right profile) is {gap} min slower than the nearest {nearestLabel}: consider sending both.',
   'rec.hospital.reason': '{label} — {minutes} min, {capability} available',
   'rec.hospital.reason.busy': '{label} — {minutes} min, {capability} available, busy (+{penalty} min)',
 
@@ -256,6 +256,7 @@ export const en = {
   'label.simulation': 'Simulation: positions are generated, not real GPS.',
   'label.estimate': 'Estimate',
   'label.route_estimate': 'Straight-line route and arrival time: an estimate, not navigation.',
+  'patient.location_stopped': 'Call closed. Your location is no longer shared.',
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

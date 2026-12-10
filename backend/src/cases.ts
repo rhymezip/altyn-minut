@@ -163,6 +163,8 @@ export interface CaseView {
     events: { status: string; at: string }[];
   }[];
   volunteerSupport?: { count: number; stage: string; text: string; textCode: MessageKey };
+  /** Patient only, once the case is closed: location sharing has stopped. */
+  locationSharingEnded?: { text: string; textCode: MessageKey };
   volunteer?: VolunteerView;
   debrief?: {
     thanks: string; thanksCode: MessageKey; wellbeing: Wellbeing | null; supportContact: string; supportContactCode: MessageKey;
@@ -244,15 +246,26 @@ export class Cases {
     return this.first<Actor>('SELECT id, role FROM actors WHERE id = $1', id);
   }
 
-  private async hospitalList(): Promise<Hospital[]> {
+  private async hospitalList(): Promise<(Hospital & { capabilityLabels: string[]; loadLabel: string })[]> {
     const rows = await this.all<{ id: string; data: { label: string; location: Point }; capabilities: Capability[] | null; load: Load | null }>(`
       SELECT f.id, f.data, s.capabilities, s.load FROM facilities f
       LEFT JOIN hospital_state s ON s.hospital_id = f.id WHERE f.kind = 'hospital' ORDER BY f.id
     `);
-    return rows.map(row => ({
-      id: row.id, label: facilityLabel(row.id, row.data.label, this.lang), location: row.data.location,
-      capabilities: row.capabilities ?? [], load: row.load ?? 'normal',
-    }));
+    return rows.map(row => {
+      const capabilities = row.capabilities ?? [];
+      const load = row.load ?? 'normal';
+      return {
+        id: row.id, label: facilityLabel(row.id, row.data.label, this.lang), location: row.data.location,
+        capabilities, load, ...this.hospitalLabels(capabilities, load),
+      };
+    });
+  }
+
+  private hospitalLabels(capabilities: Capability[], load: Load) {
+    return {
+      capabilityLabels: capabilities.map(item => t(`capability.${item}`, {}, this.lang)),
+      loadLabel: t(`load.${load}`, {}, this.lang),
+    };
   }
 
   private async busyBrigades(): Promise<Set<string>> {
@@ -274,7 +287,7 @@ export class Cases {
         return { ...localizeBrigade(item as Brigade, this.lang), availability: busy.has(id) ? 'busy' : 'free' };
       });
     }
-    let hospitalList: Hospital[] = [];
+    let hospitalList: Awaited<ReturnType<Cases['hospitalList']>> = [];
     if (['dispatcher', 'medic'].includes(actor.role)) hospitalList = await this.hospitalList();
     else if (actor.role === 'hospital') {
       hospitalList = (await this.hospitalList()).filter(item => item.id === hospitalActorFacility[actor.id]);
@@ -287,7 +300,7 @@ export class Cases {
     };
   }
 
-  async setCapabilities(actor: Actor, input: CapabilityInput): Promise<Hospital> {
+  async setCapabilities(actor: Actor, input: CapabilityInput): Promise<Hospital & { capabilityLabels: string[]; loadLabel: string }> {
     if (actor.role !== 'hospital') forbidden();
     const facilityId = hospitalActorFacility[actor.id] ?? notFound();
     const current = (await this.hospitalList()).find(item => item.id === facilityId) ?? notFound();
@@ -305,7 +318,7 @@ export class Cases {
         load = excluded.load, updated_at = excluded.updated_at
     `, facilityId, JSON.stringify(capabilities), load, now);
     await this.audit(actor, null, 'capabilities', { capabilities, load }, now);
-    return { ...current, capabilities, load };
+    return { ...current, capabilities, load, ...this.hospitalLabels(capabilities, load) };
   }
 
   async list(actor: Actor): Promise<CaseView[]> {
@@ -483,9 +496,8 @@ export class Cases {
   async dispatch(actor: Actor, id: string, brigadeId: string): Promise<CaseView> {
     if (actor.role !== 'dispatcher') forbidden();
     const row = await this.find(id);
-    if (row.status !== 'open' && row.status !== 'dispatched') {
-      conflict('error.dispatch_state');
-    }
+    if (row.status === 'closed') conflict('error.case_closed');
+    if (row.status !== 'open' && row.status !== 'dispatched') conflict('error.dispatch_state');
     const chosen = brigades.find(item => item.id === brigadeId) ?? notFound();
     const sent = await this.all<{ brigade_id: string }>('SELECT brigade_id FROM case_brigades WHERE case_id = $1', id);
     if (sent.some(item => item.brigade_id === brigadeId)) conflict('error.brigade_already_sent');
@@ -540,9 +552,8 @@ export class Cases {
     if (actor.role !== 'medic') forbidden();
     const row = await this.find(id);
     await this.primaryMedic(actor, id);
-    if (!['dispatched', 'pre_alerted', 'ready'].includes(row.status)) {
-      conflict('error.prealert_state');
-    }
+    if (row.status === 'closed') conflict('error.case_closed');
+    if (!['dispatched', 'pre_alerted', 'ready'].includes(row.status)) conflict('error.prealert_state');
     if (!await this.first("SELECT 1 FROM facilities WHERE id = $1 AND kind = 'hospital'", hospitalId)) notFound();
     if (row.hospital_id === hospitalId) conflict('error.hospital_already');
     await this.run("UPDATE cases SET hospital_id = $1, status = 'pre_alerted' WHERE id = $2", hospitalId, id);
@@ -555,6 +566,7 @@ export class Cases {
     if (actor.role !== 'hospital') forbidden();
     const row = await this.find(id);
     if (!row.hospital_id || row.hospital_id !== hospitalActorFacility[actor.id]) notFound();
+    if (row.status === 'closed') conflict('error.case_closed');
     if (row.status !== 'pre_alerted') conflict('error.ready_state');
     await this.run("UPDATE cases SET status = 'ready' WHERE id = $1", id);
     await this.releaseWaitingVolunteers(id);
@@ -565,6 +577,7 @@ export class Cases {
   async close(actor: Actor, id: string): Promise<CaseView> {
     if (actor.role !== 'dispatcher') forbidden();
     const row = await this.find(id);
+    if (row.status === 'closed') conflict('error.already_closed');
     if (row.status !== 'ready') conflict('error.close_state');
     await this.finish(id);
     await this.audit(actor, id, 'close');
@@ -903,8 +916,7 @@ export class Cases {
         .filter(item => actor.role !== 'hospital' || item.id === hospitalActorFacility[actor.id]);
       layers.hospitals = visible.map(item => ({
         id: item.id, label: item.label, position: latLng(item.location), capabilities: item.capabilities,
-        capabilityLabels: item.capabilities.map(capability => t(`capability.${capability}`, {}, this.lang)),
-        load: item.load, loadLabel: t(`load.${item.load}`, {}, this.lang),
+        capabilityLabels: item.capabilityLabels, load: item.load, loadLabel: item.loadLabel,
       }));
     }
     if (actor.role === 'dispatcher' || actor.role === 'volunteer') {
@@ -1180,6 +1192,9 @@ export class Cases {
       }
       view.volunteer.instruction = t(view.volunteer.instructionCode, view.volunteer.instructionParams, this.lang);
       if (row.status === 'closed') {
+        delete view.volunteer.instruction;
+        delete view.volunteer.instructionCode;
+        delete view.volunteer.instructionParams;
         view.debrief = {
           thanks: t('volunteer.thanks', {}, this.lang), thanksCode: 'volunteer.thanks', wellbeing: own.wellbeing,
           supportContact: t('volunteer.support_contact', {}, this.lang), supportContactCode: 'volunteer.support_contact',
@@ -1239,6 +1254,9 @@ export class Cases {
     const events = await this.all<EventRow>(
       'SELECT actor_id, status, at FROM volunteer_events WHERE case_id = $1 ORDER BY seq', row.id);
     if (actor.role === 'patient') {
+      if (row.status === 'closed') {
+        view.locationSharingEnded = { text: t('patient.location_stopped', {}, this.lang), textCode: 'patient.location_stopped' };
+      }
       if (assigned.length > 0 && row.status !== 'closed') {
         const reached = new Set<string>(events.map(item => item.status));
         const stage = reached.has('cpr_started') ? 'cpr_started' : reached.has('arrived') ? 'arrived'

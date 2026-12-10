@@ -122,9 +122,9 @@ export const tk: Dictionary = {
   'rec.why.match': 'profil gabat gelýär',
   'rec.why.general': 'ýöriteleşdirilen ýagdaý üçin umumy brigada (+4 min)',
   'rec.why.mismatch': 'profil gabat gelmeýär (+8 min)',
-  'rec.brigade.reason': '{id} {profile} — {minutes} min, {why}',
+  'rec.brigade.reason': '{label} · {profile} — {minutes} min, {why}',
   'rec.dual.single': 'Bir brigada ugratmak ýeterlik.',
-  'rec.dual.both': '{exact} (dogry profil) iň ýakyn {nearest} brigadadan {gap} min haýal: ikisini hem ugratmagy göz öňünde tutuň.',
+  'rec.dual.both': '{exactLabel} (dogry profil) iň ýakyn brigadadan ({nearestLabel}) {gap} min haýal: ikisini hem ugratmagy göz öňünde tutuň.',
   'rec.hospital.reason': '{label} — {minutes} min, {capability} bar',
   'rec.hospital.reason.busy': '{label} — {minutes} min, {capability} bar, ýüklenen (+{penalty} min)',
 
@@ -245,4 +245,5 @@ export const tk: Dictionary = {
   'label.simulation': 'Simulýasiýa: ýerleşişler hasaplanyp çykarylýar, hakyky GPS däl.',
   'label.estimate': 'Bahalandyryş',
   'label.route_estimate': 'Göni çyzykly ugur we ýetiş wagty: bahalandyryş, nawigasiýa däl.',
+  'patient.location_stopped': 'Çagyryş ýapyldy. Ýerleşişiňiz indi paýlaşylmaýar.',
 };

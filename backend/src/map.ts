@@ -44,7 +44,7 @@ export interface ResponderMarker {
   remainingM: number;
   /** Remaining travel time in whole seconds at the role's speed (0 once arrived). */
   etaSeconds: number;
-  /** `etaSeconds` rounded up to whole minutes, for display. */
+  /** `etaSeconds` in whole minutes for display, rounded like the recommendation (at least 1 until arrived). */
   etaMinutes: number;
   arrived: boolean;
   /** Heading towards the next waypoint in whole degrees (0 = north); null once arrived. */
@@ -80,7 +80,7 @@ export function plotResponder(facts: ResponderFacts, patient: Point, priority: P
     markerId: facts.ordinal === undefined ? facts.kind : `${facts.kind}-${facts.ordinal}`,
     label: t(labelCode, labelParams, lang), labelCode, labelParams,
     route: waypoints.map(latLng), estimate: true,
-    remainingM: Math.round(km * 100) * 10, etaSeconds, etaMinutes: Math.ceil(etaSeconds / 60),
+    remainingM: Math.round(km * 100) * 10, etaSeconds, etaMinutes: arrived ? 0 : Math.max(1, Math.round(etaSeconds / 60)),
     arrived, bearing: arrived ? null : bearingDegrees(facts.position, waypoints[1]),
   };
 }

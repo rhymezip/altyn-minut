@@ -122,9 +122,9 @@ export const ru: Dictionary = {
   'rec.why.match': 'профиль подходит',
   'rec.why.general': 'общая бригада для специализированного случая (+4 мин)',
   'rec.why.mismatch': 'профиль не подходит (+8 мин)',
-  'rec.brigade.reason': '{id} {profile} — {minutes} мин, {why}',
+  'rec.brigade.reason': '{label} · {profile} — {minutes} мин, {why}',
   'rec.dual.single': 'Достаточно одной бригады.',
-  'rec.dual.both': '{exact} (нужный профиль) на {gap} мин медленнее, чем {nearest} (ближайшая): рассмотрите отправку обеих.',
+  'rec.dual.both': '{exactLabel} (нужный профиль) на {gap} мин медленнее, чем ближайшая {nearestLabel}: рассмотрите отправку обеих.',
   'rec.hospital.reason': '{label} — {minutes} мин, есть: {capability}',
   'rec.hospital.reason.busy': '{label} — {minutes} мин, есть: {capability}, загружена (+{penalty} мин)',
 
@@ -245,4 +245,5 @@ export const ru: Dictionary = {
   'label.simulation': 'Симуляция: координаты сгенерированы, это не реальный GPS.',
   'label.estimate': 'Оценка',
   'label.route_estimate': 'Маршрут по прямой и время прибытия: оценка, а не навигация.',
+  'patient.location_stopped': 'Вызов закрыт. Ваше местоположение больше не передаётся.',
 };

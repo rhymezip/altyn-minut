@@ -6,7 +6,9 @@ import { Client } from 'pg';
 import { DEFAULT_DATABASE_URL } from '../dist/database.js';
 import { haversineKm } from '../dist/geo.js';
 import { createApp } from '../dist/http.js';
-import { dictionaries } from '../dist/i18n/index.js';
+import { dictionaries, t } from '../dist/i18n/index.js';
+import { computeNews2 } from '../dist/news2.js';
+import { demoScenario } from '../dist/scenario.js';
 import { brigades, STAGE_LOCATION } from '../dist/model.js';
 import { suggestPrepositioning } from '../dist/prepositioning.js';
 import { etaMinutes } from '../dist/recommend.js';
@@ -260,4 +262,69 @@ test('[i18n] Turkmen dictionary: one term per concept and no English words leaki
   const strip = text => text.replace(/\{\w+\}/g, '').replace(/\b[a-z]+[A-Z]\w*\b|\b[a-z]+_[a-z_]+\b/g, '');
   const leaks = Object.entries(tk).filter(([, text]) => english.test(strip(text)));
   assert.deepEqual(leaks, []);
+});
+
+// ---- Jury-eyes pass: what the stage audience would read --------------------------------------------------
+
+test('[jury] closed case: the volunteer gets no CPR instruction, the patient is told location sharing ended', async () => {
+  await withApp(async ({ create, act, view }) => {
+    const id = (await create('patient-1', 'j1')).data.id;
+    await act('volunteer-1', id, 'accept');
+    await act('dispatcher-1', id, 'cancel', { reason: 'test' });
+    const volunteer = (await view('volunteer-1', id)).data.volunteer;
+    assert.equal(volunteer.instruction, undefined);
+    assert.equal(volunteer.instructionCode, undefined);
+    assert.ok((await view('volunteer-1', id)).data.debrief);
+    const patient = (await view('patient-1', id)).data;
+    assert.equal(patient.locationSharingEnded.textCode, 'patient.location_stopped');
+    assert.equal(patient.location, undefined);
+    assert.equal((await view('patient-2', (await create('patient-2', 'j2')).data.id)).data.locationSharingEnded, undefined);
+  });
+});
+
+test('[jury] closing or readying a closed case says it is closed, not "only a ready case can be closed"', async () => {
+  await withApp(async ({ create, act }) => {
+    const id = (await create('patient-1', 'j3')).data.id;
+    await act('dispatcher-1', id, 'dispatch', { brigadeId: 'brigade-1' });
+    await act('medic-1', id, 'pre-alert', { hospitalId: 'hospital-1' });
+    await act('dispatcher-1', id, 'cancel', { reason: 'test' });
+    assert.equal((await act('dispatcher-1', id, 'close')).data.error.messageKey, 'error.already_closed');
+    assert.equal((await act('hospital-1', id, 'ready')).data.error.messageKey, 'error.case_closed');
+    assert.equal((await act('dispatcher-1', id, 'dispatch', { brigadeId: 'brigade-2' })).data.error.messageKey, 'error.case_closed');
+  });
+});
+
+test('[jury] reasons name the brigade by its label, decimals use a comma in tk/ru, minutes are whole', async () => {
+  const params = { district: 'D', calls: 0.67, hour: '13', coverage: 3, brigade: 'B', km: 8.2, minutes: 19 };
+  assert.equal(t('prepos.reason', params, 'tk'),
+    'D etrabynda sagat 13:00 töweregi her sagatda takmynan 0,67 çagyryş garaşylýar we 3 km içinde boş brigada ýok. B iň ýakyn boş brigada (8,2 km, takmynan 19 min, bahalandyryş).');
+  assert.match(t('prepos.reason', params, 'ru'), /0,67/);
+  assert.match(t('prepos.reason', params, 'en'), /0\.67 calls/);
+  for (const item of suggestPrepositioning(13, brigades).suggestions) assert.ok(Number.isInteger(item.estimatedMinutes));
+  await withApp(async ({ create, get }) => {
+    const id = (await create('patient-1', 'j4')).data.id;
+    const rec = (await get('dispatcher-1', `/api/cases/${id}/recommendation`)).data;
+    assert.match(rec.options[0].reason, /^Demo Brigade 1 · Reanimation — 8 min/);
+    assert.equal(rec.decisionSupportCode, 'label.decision_support');
+    assert.ok(!/brigade-\d/.test(rec.dualDispatch.reason), rec.dualDispatch.reason);
+  });
+});
+
+test('[jury] capability board and roster hospitals carry localized capability and load labels', async () => {
+  await withApp(async ({ get, post }) => {
+    const board = (await post('hospital-1', '/api/hospitals/me/capabilities?lang=tk', { load: 'busy' })).data;
+    assert.equal(board.loadLabel, 'Ýüklenen (+5 min)');
+    assert.equal(board.capabilityLabels.length, board.capabilities.length);
+    const roster = (await get('dispatcher-1', '/api/roster')).data.hospitals;
+    assert.ok(roster.every(item => item.loadLabel && item.capabilityLabels.length === item.capabilities.length));
+  });
+});
+
+test('[jury] the stage scenario carries a Turkmen medical ID and a vitals sample that gives NEWS2 = 8', () => {
+  const scenario = demoScenario('tk');
+  assert.deepEqual(scenario.medicalId.data.allergies, ['Penisillin']);
+  assert.equal(scenario.medicalId.data.notes, 'Toslama demo maglumatlary');
+  assert.deepEqual(scenario.expected.news2, { total: 8, risk: 'high' });
+  assert.equal(computeNews2(scenario.vitals).total, 8);
+  assert.equal(computeNews2(scenario.vitals).risk, 'high');
 });

@@ -169,11 +169,11 @@ test('REST: Turkmen by default, ru/en by header, query or session, codes beside 
     assert.equal((await get('dispatcher-1', '/api/roster?lang=en')).data.brigades[0].label, 'Demo Brigade 1');
     assert.equal(roster.aeds.find(item => item.id === 'aed-1').hoursText, '24/7');
     const rec = (await get('dispatcher-1', `/api/cases/${id}/recommendation`)).data;
-    assert.match(rec.options[0].reason, /^brigade-1 Janlandyryş — \d+ min, profil gabat gelýär$/);
+    assert.match(rec.options[0].reason, /^Demo brigada 1 · Janlandyryş — \d+ min, profil gabat gelýär$/);
     assert.equal(rec.options[0].reasonCode, 'rec.brigade.reason');
-    assert.deepEqual(Object.keys(rec.options[0].reasonParams).sort(), ['id', 'minutes', 'profile', 'why']);
+    assert.deepEqual(Object.keys(rec.options[0].reasonParams).sort(), ['id', 'label', 'minutes', 'profile', 'why']);
     assert.match((await get('dispatcher-1', `/api/cases/${id}/recommendation?lang=en`)).data.options[0].reason,
-      /^brigade-1 Reanimation — \d+ min, profile matches$/);
+      /^Demo Brigade 1 · Reanimation — \d+ min, profile matches$/);
 
     // Error bodies: code and status unchanged, message localized, key + params added.
     const denied = await get('driver-1', '/api/audit');

@@ -86,7 +86,8 @@ test('brigade and hospital scoring follows the concept rules', () => {
   assert.equal(result.neededProfile, 'cardiology');
   // general: 0 + 4 = 4, trauma: 0 + 8 = 8, cardiology: 20 + 0 = 20
   assert.deepEqual(result.options.map(item => item.brigadeId), ['near-general', 'near-trauma', 'far-cardio']);
-  assert.match(result.options[2].reason, /far-cardio Cardiology — 20 min, profile matches/);
+  assert.equal(result.options[2].reason, 'C · Cardiology — 20 min, profile matches');
+  assert.equal(result.dualDispatch.reason, 'C (right profile) is 20 min slower than the nearest G: consider sending both.');
   assert.equal(result.dualDispatch.suggested, true);
   assert.deepEqual(result.dualDispatch.brigadeIds, ['far-cardio', 'near-general']);
   const calm = recommendBrigades({
@@ -176,7 +177,7 @@ test('dispatcher, crew, hospital and clinical workflows', { timeout: 45_000 }, a
     assert.equal(rec.neededProfile, 'reanimation');
     assert.equal(rec.options.length, 3);
     assert.equal(rec.options[0].brigadeId, 'brigade-1');
-    assert.match(rec.options[0].reason, /^brigade-1 Reanimation — \d+ min, profile matches$/);
+    assert.match(rec.options[0].reason, /^Demo Brigade 1 · Reanimation — \d+ min, profile matches$/);
     assert.ok(rec.options[0].score <= rec.options[1].score);
     assert.equal(rec.dualDispatch.suggested, true);
     assert.deepEqual(rec.dualDispatch.brigadeIds, ['brigade-1', 'brigade-5']);

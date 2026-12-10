@@ -37,7 +37,7 @@ export interface BrigadeCandidate { id: string; label: string; profile: Profile;
 export interface BrigadeOption {
   brigadeId: string; label: string; profile: Profile; etaMinutes: number; penaltyMinutes: number;
   score: number; profileMatch: boolean; reason: string;
-  /** Dictionary key + params of `reason`; params.profile is a profile code and params.why a dictionary key. */
+  /** Dictionary key + params of `reason`; params.label is the localized brigade label, params.profile a profile code and params.why a dictionary key. */
   reasonCode: MessageKey; reasonParams: Params; profileLabel: string;
 }
 export interface BrigadeRecommendation {
@@ -56,7 +56,7 @@ export function recommendBrigades(input: {
     const eta = etaMinutes(item.location, input.location, input.priority);
     const penalty = mismatchPenalty(needed, item.profile);
     const why: MessageKey = penalty === 0 ? 'rec.why.match' : penalty === 4 ? 'rec.why.general' : 'rec.why.mismatch';
-    const reasonParams = { id: item.id, profile: item.profile, minutes: minutes(eta), why };
+    const reasonParams = { id: item.id, label: item.label, profile: item.profile, minutes: minutes(eta), why };
     const option: BrigadeOption = {
       brigadeId: item.id, label: item.label, profile: item.profile, etaMinutes: minutes(eta),
       penaltyMinutes: penalty, score: tenth(eta + penalty), profileMatch: penalty === 0,
@@ -76,7 +76,8 @@ export function recommendBrigades(input: {
     const exact = scored.filter(item => item.penalty === 0).sort((a, b) => a.eta - b.eta)[0];
     if (exact && exact !== nearest && exact.eta - nearest.eta > DUAL_DISPATCH_GAP_MIN) {
       const reasonParams = {
-        exact: exact.option.brigadeId, gap: minutes(exact.eta - nearest.eta), nearest: nearest.option.brigadeId,
+        exact: exact.option.brigadeId, exactLabel: exact.option.label, gap: minutes(exact.eta - nearest.eta),
+        nearest: nearest.option.brigadeId, nearestLabel: nearest.option.label,
       };
       dual = {
         suggested: true, brigadeIds: [exact.option.brigadeId, nearest.option.brigadeId],

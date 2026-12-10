@@ -3,6 +3,7 @@ import { DEFAULT_LANG, languages, t, type Lang, type MessageKey } from './i18n/i
 import { haversineKm, localDate } from './geo.js';
 import { mapConfig, type MapConfig } from './map.js';
 import { encodeQr, type MedicalId } from './medicalId.js';
+import { computeNews2 } from './news2.js';
 import { aeds, brigades, hospitals, STAGE_LOCATION, volunteerFixtures, type TriageAnswers } from './model.js';
 import { suggestPrepositioning } from './prepositioning.js';
 import { selectInvitees } from './responders.js';
@@ -24,11 +25,25 @@ export const SCENARIO_ACTORS = {
 
 const HISTORY_DEMO_ID = 'DEMO-001';
 
-/** Synthetic medical ID of the stage patient (never real data); the QR sticker carries exactly this. */
+/**
+ * Synthetic medical ID of the stage patient (never real data); the QR sticker carries exactly this. It is what a
+ * Turkmen patient would type on the phone, so it is written in Turkmen and matches the DEMO-001 record.
+ */
 export const SCENARIO_MEDICAL_ID: MedicalId = {
-  bloodType: 'A+', allergies: ['Penicillin'], chronicConditions: ['Hypertension'], medications: ['Aspirin'],
-  emergencyContact: { name: 'Demo Relative', phone: '+993 12 345678' }, birthYear: 1968, notes: 'Synthetic demo data',
+  bloodType: 'A+', allergies: ['Penisillin'], chronicConditions: ['Gipertoniýa'], medications: ['Aspirin'],
+  emergencyContact: { name: 'Demo garyndaşy', phone: '+993 12 345678' }, birthYear: 1968, notes: 'Toslama demo maglumatlary',
 };
+
+/** Demo step 9: vitals that give NEWS2 = 8 (respiratory rate 3, SpO2 3, oxygen 2), high risk. */
+export const SCENARIO_VITALS = {
+  respiratoryRate: 26, spo2: 90, oxygen: true, systolicBp: 120, pulse: 88, consciousness: 'A', temperature: 37,
+} as const;
+
+/** Computed, not hard-coded: the scenario stays true if the vitals sample changes. */
+function expectedNews2() {
+  const news2 = computeNews2(SCENARIO_VITALS);
+  return news2.applicable ? { total: news2.total, risk: news2.risk } : { total: null, risk: null };
+}
 
 /** The stage demo should show the whole chase in about three minutes. */
 export const STAGE_TARGET_SECONDS = 180;
@@ -132,7 +147,10 @@ export function demoScenario(lang: Lang = DEFAULT_LANG) {
       invitees: invitees.map(item => ({ actorId: item.id, distanceM: item.distanceM })),
       aedRunner: SCENARIO_ACTORS.volunteerAed,
       aedId: 'aed-1',
+      news2: expectedNews2(),
     },
+    /** POST /api/cases/:id/vitals body for demo step 9. */
+    vitals: SCENARIO_VITALS,
     simulation: stageSimulation(),
     medicalId: { actorId: SCENARIO_ACTORS.patient, synthetic: true as const, data: SCENARIO_MEDICAL_ID, qrPayload: encodeQr(SCENARIO_MEDICAL_ID) },
     prepositioning: { suggestedHour: preposition.hour, suggestedMoves: preposition.moves },

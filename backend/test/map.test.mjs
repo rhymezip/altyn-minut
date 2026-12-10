@@ -73,7 +73,7 @@ test('plotResponder: AED runner routes via the AED until aed_picked, then straig
   const viaKm = haversineKm(start, aed) + haversineKm(aed, STAGE_LOCATION);
   assert.equal(before.etaSeconds, Math.ceil(viaKm / 7 * 3600), 'walking 7 km/h along the detour');
   assert.equal(before.remainingM % 10, 0, 'metres rounded to 10');
-  assert.equal(before.etaMinutes, Math.ceil(before.etaSeconds / 60));
+  assert.equal(before.etaMinutes, Math.round(before.etaSeconds / 60), 'whole minutes, rounded like the recommendation');
 
   const after = plotResponder({ kind: 'aed', position: start, ordinal: 2, aed, aedPicked: true, reportedArrival: false },
     STAGE_LOCATION, 'P1', 'en');

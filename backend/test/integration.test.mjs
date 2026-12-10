@@ -234,7 +234,7 @@ test('concept live demo script runs end to end, and again after demo reset', asy
   });
 });
 
-test('hospital runtime state is restored by reset and a persisted toggle survives re-seeding', async () => {
+test('hospital runtime toggles are audited without a case and restored by reset', async () => {
   await withApp(async ({ get, post, admin, schema }) => {
     await post('hospital-2', '/api/hospitals/me/capabilities', { capabilities: { trauma: false }, load: 'full' });
     let hospital = (await get('dispatcher-1', '/api/roster')).data.hospitals.find(item => item.id === 'hospital-2');

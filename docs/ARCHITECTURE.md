@@ -1,0 +1,117 @@
+# Altyn Minut mimarisi
+
+Altyn Minut, acil çağrıdan hastane devrine kadar hasta, gönüllü, dispeçer, sürücü, sağlık personeli ve hastane ekranlarını tek bir olay akışında buluşturan hackathon prototipidir. Demoda yalnızca kurgusal veriler kullanılır. Yazılım tıbbi karar desteği prototipidir. Çağrı önceliği ve gönüllü çağrısı, doğrulanmış bir triyaj algoritması yerine demo girdileriyle gösterilir. Ambulans atamasını dispeçer onaylar.
+
+## Bileşenler
+
+```mermaid
+flowchart LR
+    UI["React rol ekranları"]
+    MAP["Leaflet harita"]
+    HTTP["Node.js HTTP / TypeScript"]
+    AUTH["Oturum ve vaka yetkisi"]
+    RULES["Vaka komutları ve geçiş kuralları"]
+    DB[("PostgreSQL")]
+    VIEW["Rol bazlı veri görünümü"]
+    WS["WebSocket vaka anlık görüntüleri"]
+
+    UI -->|"REST / Bearer"| HTTP
+    UI --- MAP
+    HTTP --> AUTH
+    AUTH --> RULES
+    RULES --> DB
+    DB --> VIEW
+    AUTH --> VIEW
+    VIEW -->|"HTTP JSON"| UI
+    VIEW --> WS
+    WS -->|"Yetkili vaka anlık görüntüsü"| UI
+```
+
+- **React arayüzü** ekran yönlendirmesi, giriş formları, harita ve bağlantı durumunu yönetir. Backend durumunu API üzerinden okur. Tarayıcıda hesaplanan görsel öneriler sunucu yetkilerini veya resmi vaka durumunu değiştirmez.
+- **HTTP katmanı** JSON isteklerini doğrular, oturumdan aktörü çıkarır ve komutu ilgili rol ile vaka üzerinde kontrol eder.
+- **PostgreSQL** vaka durumunun ortak kaynağıdır. Tek Node.js süreci tüm cihazların komutlarını aynı veri tabanında işler.
+- **Veri görünümü** her HTTP yanıtını ve WebSocket anlık görüntüsünü alıcının rolüne ve vakayla ilişkisine göre üretir. UI'da bir alanı gizlemek yetki kontrolünün parçası sayılmaz.
+- **WebSocket** canlı vaka listesini API ile aynı yetki sınırında taşır. İstemci yeniden bağlandığında sunucudan güncel listeyi alır.
+
+Yerel kurulumda PostgreSQL ayrı bir servis olarak çalışır. Node.js süreci HTTP ve WebSocket bağlantılarını birlikte yönetir. Tek uygulama süreci sayesinde canlı yayın için ek mesaj aracısı gerekmez. Çok süreçli işletim, dağıtık yayın, kalıcı oturumlar ve gerçek kurum entegrasyonları sonraki aşamanın konusudur.
+
+## Vakanın akışı
+
+```mermaid
+sequenceDiagram
+    participant P as Hasta
+    participant A as API
+    participant D as Dispeçer
+    participant V as Gönüllüler
+    participant M as Sağlık personeli
+    participant H as Hastane
+    P->>A: Konum onayı ile demo çağrısı
+    A-->>D: Vaka görünümü
+    A-->>V: Gönüllü çağrısına açık vaka
+    V->>A: Çağrıyı kabul et
+    A-->>V: CPR veya AED görevi
+    D->>A: Ekibi ata
+    M->>A: Hastaneye ön bildirim
+    H->>A: Hazır olduğunu bildir
+    D->>A: Vakayı kapat
+    A-->>P: Kapalı vaka, haritayı temizle
+```
+
+Gönüllü kabulü, atama ve hastane bildirimi ayrı komutlardır. UI bu adımları HTTP yanıtları ve yetkili vaka anlık görüntüleriyle izler. Kullanıcı düğmeye bastığında geçici bir bekleme durumu gösterebilir. Kesin sonucu sunucunun yanıtından alır.
+
+## Vaka durumu ve veri tutarlılığı
+
+```mermaid
+stateDiagram-v2
+    [*] --> open: Hasta çağrı açar
+    open --> dispatched: Dispeçer ekip atar
+    dispatched --> pre_alerted: Personel hastaneyi bilgilendirir
+    pre_alerted --> ready: Hastane hazır
+    ready --> closed: Dispeçer kapatır
+    closed --> [*]
+```
+
+- Çağrı anahtarı hasta hesabı kapsamında tektir. Aynı anahtarla aynı çağrıyı yeniden gönderme mevcut kaydı döndürür. Aynı anahtarla farklı bir çağrı göndermek çakışma sayılır.
+- Gönüllü başına bir aktif görev, ekip başına bir aktif vaka ve vaka başına bir CPR ile bir AED görevi tutulur. Gönüllü kabulü vaka aşamasından ayrı bir ilişkidir.
+- Vaka komutlarıyla kayıt ve denetim izi aynı veritabanı işlemi içinde yazılır. Atama, bildirim ve kapanış, ilgili aşama ile yetkinin doğrulanmasıyla ilerler.
+- Kapanış koordinatları temizler ve gönüllüleri serbest bırakır. Hasta ve operasyon ekranları yeni görünümü alır. Yayın, tamamlanmış işlemlerden üretilir.
+
+## PostgreSQL modeli
+
+| Tablo | İçerik |
+| --- | --- |
+| `actors` | Kurgusal demo aktörleri ve rolleri |
+| `facilities` | Ekip, hastane ve AED fixture kayıtları |
+| `cases` | Vaka durumu, hasta bağı, idempotency anahtarı, konum ve atamalar |
+| `assignments` | Gönüllünün vakaya bağı, CPR veya AED görevi ve aktiflik durumu |
+| `positions` | Vaka başına ambulans, CPR ve AED için son simüle konum |
+| `audit` | Vaka, aktör, komut ve zaman bilgisi |
+| `schema_versions` | Uygulanmış veritabanı şema geçişleri |
+
+PostgreSQL işlemleri atama, aşama, konum ve denetim izi değişikliklerini aynı işlemde kalıcılaştırır. Yazma komutları işlem kapsamlı PostgreSQL kilidiyle sıraya girer. Sunucu her listeyi tutarlı bir okuma işlemi içinde hazırlar. [node-postgres işlem kılavuzu](https://node-postgres.com/features/transactions)
+
+## Yetki ve veri sınırları
+
+| Rol | Erişim sınırı |
+| --- | --- |
+| Hasta | Yalnız kendisine ait çağrılar ve açık vakasının izleme görünümü |
+| Gönüllü | Gönüllü çağrısına açık vakalar ve kendi görevi |
+| Dispeçer | Operasyon görünümü, ekip ataması ve vaka kapatma |
+| Sürücü | Atandığı ekibin vakaları ve ulaşım için gereken alanlar |
+| Sağlık personeli | Atandığı ekibin vakaları ve hastane ön bildirimi |
+| Hastane | Kendi kurumuna gönderilen ön bildirimler ve hazırlık durumu |
+
+[API rehberi](API.md), sürücü, gönüllü ve hastane gibi kısıtlı rollerin kesin alanlarını açıklar. UI mümkün olan en küçük rol görünümüyle çalışır. Kapatma durumunda arayüz vaka koordinatlarını ve ekip izlerini haritadan kaldırır. Geç gelen bir istek veya önceki akıştan kalmış bir veri bu konumları tekrar göstermemelidir.
+
+## Demo sınırı
+
+Konum ve rota bilgileri kurgusaldır. Harita işaretçileri, düz çizgiler ve sahne konum güncellemeleri simülasyondur. SMS numarası, gerçek gönderim ve çevrimdışı teslimat sahne kapsamına dahil değildir. Kardiyak arrest senaryosunda ön bildirim için kurgusal ICU yetkinliğine sahip hastane seçilir. NEWS2 ve diğer klinik puanlamalar, doğrulama ve klinik inceleme gerektiren sonraki çalışmalardır.
+
+Canlı veriye geçiş kurum onayı, klinik doğrulama, hukuki inceleme, güvenlik değerlendirmesi ve erişim kayıtlarının tasarlanmasını gerektirir. Kaynak, TDLU yarışma şartnamesi md. 6.5–6.6 ve 11.4–11.5.
+
+## Teknik başvurular
+
+- [Kurulum ve belgeler](../README.md)
+- [API rehberi](API.md)
+- [Serdar için React entegrasyonu](SERDAR_FRONTEND.md)
+- [Sprint ve sahne kapsamı](SPRINT_SCOPE.md)

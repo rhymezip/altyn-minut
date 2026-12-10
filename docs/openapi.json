@@ -1,0 +1,1372 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Altyn Minut Demo API",
+    "version": "0.1.0",
+    "description": "Yalnız kurgusal vaka, konum ve aktör verileriyle çalışan yerel hackathon sözleşmesi."
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:3001",
+      "description": "Yerel Node.js servisi"
+    }
+  ],
+  "security": [
+    {
+      "DemoBearer": []
+    }
+  ],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "health",
+        "summary": "Sağlık kontrolü",
+        "responses": {
+          "200": {
+            "description": "Servis yanıt veriyor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "security": []
+      }
+    },
+    "/api/demo/session": {
+      "post": {
+        "operationId": "createSession",
+        "summary": "Demo oturumu aç",
+        "responses": {
+          "200": {
+            "description": "Demo Bearer oturumu.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Error503"
+          }
+        },
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoCredentials"
+              },
+              "example": {
+                "actorId": "patient-1",
+                "pin": "2026"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/roster": {
+      "get": {
+        "operationId": "getRoster",
+        "summary": "Role uygun demo kaynakları",
+        "responses": {
+          "200": {
+            "description": "Ekipler, hastaneler ve AED noktaları. Role kapalı diziler boştur.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roster"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/cases": {
+      "get": {
+        "operationId": "listCases",
+        "summary": "Aktörün vaka listesi",
+        "responses": {
+          "200": {
+            "description": "Rol ve vaka bağına göre süzülmüş liste.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createCase",
+        "summary": "Demo vakası oluştur",
+        "responses": {
+          "200": {
+            "description": "Aynı anahtar ve gövde ile kaydedilen vakanın güncel görünümü.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Açılan vakanın hasta görünümü.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                },
+                "example": {
+                  "id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+                  "status": "open",
+                  "priority": "P1",
+                  "createdAt": "2026-12-10T12:00:00.000Z",
+                  "updatedAt": "2026-12-10T12:00:00.000Z",
+                  "category": "heart",
+                  "volunteerAlert": true,
+                  "location": {
+                    "lat": 37.946,
+                    "lng": 58.397
+                  },
+                  "responders": []
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCase"
+              },
+              "example": {
+                "category": "heart",
+                "priority": "P1",
+                "volunteerAlert": true,
+                "location": {
+                  "lat": 37.946,
+                  "lng": 58.397
+                },
+                "locationConsent": true
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9._:-]+$"
+            },
+            "description": "Hasta hesabı kapsamındaki özgün anahtar. Yeniden denemede aynı anahtar ve veri kullanılır."
+          }
+        ]
+      }
+    },
+    "/api/cases/{id}": {
+      "get": {
+        "operationId": "getCase",
+        "summary": "Vaka görünümü",
+        "responses": {
+          "200": {
+            "description": "Vakanın aktöre açık alanları.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/accept": {
+      "post": {
+        "operationId": "acceptCase",
+        "summary": "Gönüllü kendi görevini kabul eder",
+        "responses": {
+          "200": {
+            "description": "İşlem sonrasında vakanın aktör görünümü.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/dispatch": {
+      "post": {
+        "operationId": "dispatchCase",
+        "summary": "Dispeçer açık vakaya ekip atar",
+        "responses": {
+          "200": {
+            "description": "İşlem sonrasında vakanın aktör görünümü.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Dispatch"
+              },
+              "example": {
+                "brigadeId": "brigade-1"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/location": {
+      "post": {
+        "operationId": "updateCaseLocation",
+        "summary": "Atanmış katılımcı simüle konum gönderir",
+        "responses": {
+          "200": {
+            "description": "İşlem sonrasında vakanın aktör görünümü.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Point"
+              },
+              "example": {
+                "lat": 37.946,
+                "lng": 58.397
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/pre-alert": {
+      "post": {
+        "operationId": "preAlertCase",
+        "summary": "Atanan sağlık personeli hastaneye ön bildirim gönderir",
+        "responses": {
+          "200": {
+            "description": "İşlem sonrasında vakanın aktör görünümü.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreAlert"
+              },
+              "example": {
+                "hospitalId": "hospital-1"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/ready": {
+      "post": {
+        "operationId": "markCaseReady",
+        "summary": "Ön bildirimi alan hastane hazır olduğunu bildirir",
+        "responses": {
+          "200": {
+            "description": "İşlem sonrasında vakanın aktör görünümü.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "/api/cases/{id}/close": {
+      "post": {
+        "operationId": "closeCase",
+        "summary": "Dispeçer hazır vakayı kapatır ve takip konumlarını kaldırır",
+        "responses": {
+          "200": {
+            "description": "İşlem sonrasında vakanın aktör görünümü.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    }
+  },
+  "x-websocket": {
+    "path": "/api/events",
+    "authenticateWithinSeconds": 5,
+    "authenticationCloseCode": 1008,
+    "maxClientPayloadBytes": 4096,
+    "upgradeResponses": {
+      "101": "WebSocket bağlantısı açıldı.",
+      "403": "Upgrade yolu veya origin kabul edilmedi.",
+      "503": "WebSocket bağlantı kapasitesi dolu."
+    },
+    "clientMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "authenticate"
+          ]
+        },
+        "token": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "type",
+        "token"
+      ]
+    },
+    "serverMessage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "cases"
+          ]
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/components/schemas/CaseView"
+          }
+        }
+      },
+      "required": [
+        "type",
+        "cases"
+      ]
+    },
+    "description": "Bağlantıda ilk liste, sonra güncel tam listeler. Yeniden bağlanınca tekrar doğrulayın."
+  },
+  "components": {
+    "securitySchemes": {
+      "DemoBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    },
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "demo"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "mode"
+        ]
+      },
+      "DemoCredentials": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "actorId": {
+            "type": "string",
+            "enum": [
+              "patient-1",
+              "patient-2",
+              "volunteer-1",
+              "volunteer-2",
+              "volunteer-3",
+              "volunteer-4",
+              "dispatcher-1",
+              "driver-1",
+              "medic-1",
+              "hospital-1",
+              "hospital-2"
+            ]
+          },
+          "pin": {
+            "type": "string",
+            "const": "2026"
+          }
+        },
+        "required": [
+          "actorId",
+          "pin"
+        ]
+      },
+      "Actor": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "patient-1",
+              "patient-2",
+              "volunteer-1",
+              "volunteer-2",
+              "volunteer-3",
+              "volunteer-4",
+              "dispatcher-1",
+              "driver-1",
+              "medic-1",
+              "hospital-1",
+              "hospital-2"
+            ]
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "volunteer",
+              "dispatcher",
+              "driver",
+              "medic",
+              "hospital"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "role"
+        ]
+      },
+      "Session": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "token",
+          "actor"
+        ]
+      },
+      "Category": {
+        "type": "string",
+        "enum": [
+          "heart",
+          "trauma",
+          "child",
+          "pregnancy",
+          "other"
+        ]
+      },
+      "Priority": {
+        "type": "string",
+        "enum": [
+          "P1",
+          "P2",
+          "P3"
+        ]
+      },
+      "CaseStatus": {
+        "type": "string",
+        "enum": [
+          "open",
+          "dispatched",
+          "pre_alerted",
+          "ready",
+          "closed"
+        ]
+      },
+      "Point": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90
+          },
+          "lng": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ]
+      },
+      "Brigade": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "brigade-1"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "profile": {
+            "type": "string",
+            "enum": [
+              "reanimation"
+            ]
+          },
+          "location": {
+            "$ref": "#/components/schemas/Point"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "profile",
+          "location"
+        ]
+      },
+      "Hospital": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "hospital-1",
+              "hospital-2"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "capabilities": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "icu",
+                "cardiology",
+                "general",
+                "trauma"
+              ]
+            }
+          },
+          "location": {
+            "$ref": "#/components/schemas/Point"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "capabilities",
+          "location"
+        ]
+      },
+      "Aed": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "enum": [
+              "aed-1"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Point"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "location"
+        ]
+      },
+      "Roster": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "brigades": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Brigade"
+            }
+          },
+          "hospitals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Hospital"
+            }
+          },
+          "aeds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Aed"
+            }
+          }
+        },
+        "required": [
+          "brigades",
+          "hospitals",
+          "aeds"
+        ]
+      },
+      "NewCase": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "volunteerAlert": {
+            "type": "boolean"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "locationConsent": {
+            "type": "boolean",
+            "const": true
+          }
+        },
+        "required": [
+          "category",
+          "priority",
+          "volunteerAlert",
+          "location",
+          "locationConsent"
+        ]
+      },
+      "Dispatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "brigadeId": {
+            "type": "string",
+            "enum": [
+              "brigade-1"
+            ]
+          }
+        },
+        "required": [
+          "brigadeId"
+        ]
+      },
+      "PreAlert": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hospitalId": {
+            "type": "string",
+            "enum": [
+              "hospital-1",
+              "hospital-2"
+            ]
+          }
+        },
+        "required": [
+          "hospitalId"
+        ]
+      },
+      "ResponderPosition": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "responder": {
+            "type": "string",
+            "enum": [
+              "ambulance",
+              "cpr",
+              "aed"
+            ]
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "responder",
+          "lat",
+          "lng"
+        ]
+      },
+      "VolunteerAssignment": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "invited"
+                ]
+              }
+            },
+            "required": [
+              "state"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "assigned"
+                ]
+              },
+              "assignment": {
+                "type": "string",
+                "enum": [
+                  "cpr"
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "assignment"
+            ]
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "assigned"
+                ]
+              },
+              "assignment": {
+                "type": "string",
+                "enum": [
+                  "aed"
+                ]
+              },
+              "aedId": {
+                "type": "string",
+                "enum": [
+                  "aed-1"
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "assignment",
+              "aedId"
+            ]
+          }
+        ]
+      },
+      "CaseView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "$ref": "#/components/schemas/CaseStatus"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "category": {
+            "$ref": "#/components/schemas/Category"
+          },
+          "volunteerAlert": {
+            "type": "boolean"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "responders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResponderPosition"
+            }
+          },
+          "brigadeId": {
+            "type": "string",
+            "enum": [
+              "brigade-1"
+            ]
+          },
+          "hospitalId": {
+            "type": "string",
+            "enum": [
+              "hospital-1",
+              "hospital-2"
+            ]
+          },
+          "volunteer": {
+            "$ref": "#/components/schemas/VolunteerAssignment"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "priority",
+          "createdAt",
+          "updatedAt"
+        ],
+        "description": "Rol ve vaka bağına göre üretildiği için yalnız zorunlu alanlar bütün görünümlerde yer alır."
+      },
+      "CaseList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "cases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CaseView"
+            }
+          }
+        },
+        "required": [
+          "cases"
+        ]
+      },
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "message"
+            ]
+          }
+        },
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "responses": {
+      "Error400": {
+        "description": "Girdi veya HTTP isteği geçersiz.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error401": {
+        "description": "Demo kimliği ya da Bearer oturumu geçersiz.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error403": {
+        "description": "Rol veya origin bu işleme yetkili değil.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error404": {
+        "description": "Vaka veya fixture bulunamadı ya da aktöre görünmüyor.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error409": {
+        "description": "Vaka aşaması, aktif atama veya idempotency anahtarı çakışıyor.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error413": {
+        "description": "JSON gövdesi sınırı aşıyor.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error415": {
+        "description": "JSON gövdesinin içerik türü desteklenmiyor.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error500": {
+        "description": "Beklenmeyen sunucu hatası.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error503": {
+        "description": "Demo oturum kapasitesi geçici olarak dolu.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    }
+  }
+}

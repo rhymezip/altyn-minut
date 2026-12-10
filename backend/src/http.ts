@@ -1,0 +1,389 @@
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { Cases, type CaseView } from './cases.js';
+import { WebSocket, WebSocketServer } from 'ws';
+import { Database } from './database.js';
+import { ApiError, categories, notFound, priorities, type Actor, type NewCase, type Point } from './model.js';
+
+const MAX_BODY_BYTES = 8 * 1024;
+const TOKEN_LIFETIME = 12 * 60 * 60 * 1000;
+const DEMO_PIN = '2026';
+const CASE_PATH = /^\/api\/cases\/([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})(?:\/(accept|dispatch|location|pre-alert|ready|close))?$/;
+const KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
+const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
+
+type JsonObject = Record<string, unknown>;
+type Session = { actor: Actor; expiresAt: number };
+type Subscription = { socket: WebSocket; session: Session; last: string };
+
+function invalid(message: string): never {
+  throw new ApiError(400, 'INVALID_REQUEST', message);
+}
+
+function unauthenticated(message = 'A valid demo bearer token is required.'): never {
+  throw new ApiError(401, 'UNAUTHENTICATED', message);
+}
+
+function send(response: ServerResponse, status: number, payload: unknown) {
+  response.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+  response.end(JSON.stringify(payload));
+}
+
+function headers(request: IncomingMessage, response: ServerResponse, origins: Set<string>) {
+  response.setHeader('Cache-Control', 'no-store');
+  response.setHeader('X-Content-Type-Options', 'nosniff');
+  response.setHeader('Vary', 'Origin');
+  const origin = request.headers.origin;
+  if (!allowsOrigin(request, origins)) {
+    throw new ApiError(403, 'ORIGIN_NOT_ALLOWED', 'This browser origin is unavailable.');
+  }
+  if (origin) {
+    response.setHeader('Access-Control-Allow-Origin', origin);
+    response.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    response.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Idempotency-Key');
+  }
+}
+
+function allowsOrigin(request: IncomingMessage, origins: Set<string>) {
+  const origin = request.headers.origin;
+  const host = request.headers.host;
+  return !origin || origins.has(origin) || origin === `http://${host}` || origin === `https://${host}`;
+}
+
+function object(value: unknown): JsonObject {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalid('Expected a JSON object.');
+  return value as JsonObject;
+}
+
+function fields(data: JsonObject, allowed: readonly string[]) {
+  if (Object.keys(data).some(key => !allowed.includes(key))) invalid('Unexpected request field.');
+}
+
+function point(data: JsonObject): Point {
+  fields(data, ['lat', 'lng']);
+  const { lat, lng } = data;
+  if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90 ||
+      typeof lng !== 'number' || !Number.isFinite(lng) || lng < -180 || lng > 180) {
+    invalid('Expected latitude and longitude inside geographic bounds.');
+  }
+  return { lat, lng };
+}
+
+async function body(request: IncomingMessage): Promise<JsonObject> {
+  const sizeError = () => new ApiError(413, 'PAYLOAD_TOO_LARGE', 'Request body exceeds 8192 bytes.');
+  if (Number(request.headers['content-length']) > MAX_BODY_BYTES) {
+    request.resume();
+    throw sizeError();
+  }
+  let bytes = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > MAX_BODY_BYTES) {
+      request.resume();
+      throw sizeError();
+    }
+    chunks.push(chunk);
+  }
+  if (bytes === 0) return {};
+  const contentType = request.headers['content-type']?.split(';', 1)[0].trim().toLowerCase();
+  if (contentType !== 'application/json') {
+    throw new ApiError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Use application/json for request bodies.');
+  }
+  let value: unknown;
+  try {
+    value = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    invalid('Malformed JSON.');
+  }
+  return object(value);
+}
+
+function input(data: JsonObject): NewCase {
+  fields(data, ['category', 'priority', 'volunteerAlert', 'location', 'locationConsent']);
+  const category = categories.find(item => item === data.category);
+  const priority = priorities.find(item => item === data.priority);
+  if (!category || !priority) invalid('Choose a supported category and priority.');
+  if (typeof data.volunteerAlert !== 'boolean') invalid('volunteerAlert must be a boolean.');
+  if (data.locationConsent !== true) invalid('Location consent is required for the synthetic demo.');
+  return {
+    category, priority, volunteerAlert: data.volunteerAlert,
+    location: point(object(data.location)), locationConsent: true,
+  };
+}
+
+function requiredString(data: JsonObject, key: string): string {
+  const value = data[key];
+  if (typeof value !== 'string' || value.length === 0 || value.length > 128) invalid(`Expected ${key}.`);
+  return value;
+}
+
+function validPin(value: string) {
+  const left = Buffer.from(value);
+  const right = Buffer.from(DEMO_PIN);
+  return left.length === right.length && timingSafeEqual(left, right);
+}
+
+export async function createApp(options: { databaseUrl: string; origins?: string[] }) {
+  const db = new Database(options.databaseUrl);
+  try {
+    await db.migrate();
+  } catch (error) {
+    await db.close();
+    throw error;
+  }
+  const read = <T>(run: (cases: Cases) => Promise<T>) => db.read(client => run(new Cases(client)));
+  const write = <T>(run: (cases: Cases) => Promise<T>) => db.write(client => run(new Cases(client)));
+  const origins = new Set(options.origins ?? DEFAULT_ORIGINS);
+  const sessions = new Map<string, Session>();
+  const subscriptions = new Set<Subscription>();
+  const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const missedPongs = new Set<WebSocket>();
+  let snapshotPending = false;
+  let publishing = false;
+
+  function sendSnapshot(subscription: Subscription, data: string) {
+    const { socket, session } = subscription;
+    if (socket.readyState !== WebSocket.OPEN) return;
+    if (session.expiresAt <= Date.now()) {
+      socket.close(1008, 'Session expired');
+      return;
+    }
+    if (data === subscription.last) return;
+    if (socket.bufferedAmount > 1024 * 1024) {
+      socket.terminate();
+      return;
+    }
+    subscription.last = data;
+    socket.send(data);
+  }
+
+  async function publishAll() {
+    // One publisher prevents a slower query from overwriting a newer snapshot.
+    snapshotPending = true;
+    if (publishing) return;
+    publishing = true;
+    try {
+      while (snapshotPending) {
+        snapshotPending = false;
+        const batch = [...subscriptions];
+        if (batch.length === 0) continue;
+        const snapshots = await read(async cases => {
+          const perActor = new Map<string, string>();
+          for (const { session } of batch) {
+            if (perActor.has(session.actor.id)) continue;
+            const data = JSON.stringify({ type: 'cases', cases: await cases.list(session.actor) });
+            perActor.set(session.actor.id, data);
+          }
+          return perActor;
+        });
+        for (const subscription of batch) {
+          const data = snapshots.get(subscription.session.actor.id);
+          if (data) sendSnapshot(subscription, data);
+        }
+      }
+    } catch (error) {
+      console.error('Unable to publish case snapshots:', error);
+      for (const { socket } of subscriptions) socket.close(1011, 'Snapshot unavailable');
+    } finally {
+      publishing = false;
+    }
+  }
+
+  function lookupSession(token: unknown): Session | undefined {
+    if (typeof token !== 'string') return;
+    const session = sessions.get(token);
+    if (session && session.expiresAt > Date.now()) return session;
+  }
+
+  function sessionFor(request: IncomingMessage): Session {
+    const token = request.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1];
+    return lookupSession(token) ?? unauthenticated();
+  }
+
+  sockets.on('connection', socket => {
+    let subscription: Subscription | undefined;
+    const timeout = setTimeout(() => socket.close(1008, 'Authentication required'), 5000).unref();
+    socket.on('error', () => socket.terminate());
+    socket.on('pong', () => missedPongs.delete(socket));
+    socket.once('close', () => {
+      clearTimeout(timeout);
+      missedPongs.delete(socket);
+      if (subscription) subscriptions.delete(subscription);
+    });
+    socket.on('message', (message, isBinary) => {
+      if (subscription || socket.readyState !== WebSocket.OPEN || isBinary) {
+        socket.close(1008, 'Expected authentication frame');
+        return;
+      }
+      let frame: JsonObject;
+      try {
+        frame = object(JSON.parse(message.toString()));
+      } catch {
+        socket.close(1008, 'Invalid authentication frame');
+        return;
+      }
+      const session = frame.type === 'authenticate' ? lookupSession(frame.token) : undefined;
+      if (!session) {
+        socket.close(1008, 'Invalid demo session');
+        return;
+      }
+      clearTimeout(timeout);
+      subscription = { socket, session, last: '' };
+      subscriptions.add(subscription);
+      void publishAll();
+    });
+  });
+
+  async function handle(request: IncomingMessage, response: ServerResponse) {
+    headers(request, response, origins);
+    if (request.method === 'OPTIONS') {
+      response.writeHead(204).end();
+      return;
+    }
+    const pathname = new URL(request.url ?? '/', 'http://localhost').pathname;
+    const method = request.method;
+    if (method === 'GET' && pathname === '/health') {
+      send(response, 200, { status: 'ok', mode: 'demo' });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/demo/session') {
+      const data = await body(request);
+      fields(data, ['actorId', 'pin']);
+      const actorId = requiredString(data, 'actorId');
+      const pin = requiredString(data, 'pin');
+      const actor = await read(cases => cases.actor(actorId));
+      if (!validPin(pin) || !actor) unauthenticated('Invalid demo actor or PIN.');
+      if (sessions.size >= 1000) throw new ApiError(503, 'SESSION_LIMIT', 'Too many demo sessions.');
+      const token = randomBytes(32).toString('base64url');
+      sessions.set(token, { actor, expiresAt: Date.now() + TOKEN_LIFETIME });
+      send(response, 200, { token, actor });
+      return;
+    }
+
+    if (!pathname.startsWith('/api/')) notFound();
+    const session = sessionFor(request);
+    const { actor } = session;
+    if (method === 'GET' && pathname === '/api/roster') {
+      send(response, 200, await read(cases => cases.roster(actor)));
+      return;
+    }
+    if (pathname === '/api/cases') {
+      if (method === 'GET') {
+        send(response, 200, { cases: await read(cases => cases.list(actor)) });
+        return;
+      }
+      if (method === 'POST') {
+        const key = request.headers['idempotency-key'];
+        if (typeof key !== 'string' || !KEY_PATTERN.test(key)) invalid('A valid Idempotency-Key is required.');
+        const item = await body(request);
+        sessionFor(request);
+        const result = await write(cases => cases.create(actor, key, input(item)));
+        send(response, result.created ? 201 : 200, result.item);
+        if (result.created) void publishAll();
+        return;
+      }
+      notFound();
+    }
+    const match = pathname.match(CASE_PATH);
+    if (!match) notFound();
+    const [, id, action] = match;
+    if (method === 'GET' && !action) {
+      send(response, 200, await read(cases => cases.get(actor, id)));
+      return;
+    }
+    if (method !== 'POST' || !action) notFound();
+    const data = await body(request);
+    sessionFor(request);
+    const result = await write((cases): Promise<CaseView> => {
+      switch (action) {
+        case 'accept':
+          fields(data, []);
+          return cases.accept(actor, id);
+        case 'dispatch':
+          fields(data, ['brigadeId']);
+          return cases.dispatch(actor, id, requiredString(data, 'brigadeId'));
+        case 'location':
+          return cases.location(actor, id, point(data));
+        case 'pre-alert':
+          fields(data, ['hospitalId']);
+          return cases.preAlert(actor, id, requiredString(data, 'hospitalId'));
+        case 'ready':
+          fields(data, []);
+          return cases.ready(actor, id);
+        case 'close':
+          fields(data, []);
+          return cases.close(actor, id);
+        default:
+          return notFound();
+      }
+    });
+    send(response, 200, result);
+    void publishAll();
+  }
+
+  const server = createServer({ requestTimeout: 15_000 }, (request, response) => {
+    void handle(request, response).catch((error: unknown) => {
+      if (response.headersSent || response.destroyed) {
+        response.destroy();
+        return;
+      }
+      if (error instanceof ApiError) {
+        if (error.status === 401) response.setHeader('WWW-Authenticate', 'Bearer');
+        send(response, error.status, { error: { code: error.code, message: error.message } });
+        return;
+      }
+      console.error('Unexpected backend request error:', error);
+      send(response, 500, { error: { code: 'INTERNAL_ERROR', message: 'Unexpected server error.' } });
+    });
+  });
+  server.on('upgrade', (request, socket, head) => {
+    if (request.url !== '/api/events' || !allowsOrigin(request, origins)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    if (sockets.clients.size >= 100) {
+      socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n');
+      return;
+    }
+    sockets.handleUpgrade(request, socket, head, upgraded => sockets.emit('connection', upgraded));
+  });
+  const heartbeat = setInterval(() => {
+    const now = Date.now();
+    for (const [token, session] of sessions) {
+      if (session.expiresAt <= now) sessions.delete(token);
+    }
+    for (const { socket, session } of subscriptions) {
+      if (session.expiresAt <= now) socket.close(1008, 'Session expired');
+    }
+    for (const socket of sockets.clients) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      if (missedPongs.has(socket)) {
+        socket.terminate();
+      } else {
+        missedPongs.add(socket);
+        socket.ping();
+      }
+    }
+  }, 15_000).unref();
+
+  let stopping: Promise<void> | undefined;
+  function close() {
+    stopping ??= (async () => {
+      clearInterval(heartbeat);
+      for (const socket of sockets.clients) socket.terminate();
+      await new Promise<void>(resolve => sockets.close(() => resolve()));
+      await new Promise<void>((resolve, reject) => {
+        server.close(error => {
+          if (error && (error as NodeJS.ErrnoException).code !== 'ERR_SERVER_NOT_RUNNING') reject(error);
+          else resolve();
+        });
+        server.closeAllConnections();
+      });
+      await db.close();
+    })();
+    return stopping;
+  }
+  return { server, close };
+}

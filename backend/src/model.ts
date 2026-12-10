@@ -1,3 +1,5 @@
+import { hasKey, t, type MessageKey, type Params } from './i18n/index.js';
+
 export const roles = ['patient', 'volunteer', 'dispatcher', 'driver', 'medic', 'hospital'] as const;
 export type Role = typeof roles[number];
 export type Actor = { id: string; role: Role };
@@ -9,67 +11,168 @@ export type Priority = typeof priorities[number];
 export type Status = 'open' | 'dispatched' | 'pre_alerted' | 'ready' | 'closed';
 export type Assignment = 'cpr' | 'aed';
 
-export interface NewCase {
-  category: Category;
-  priority: Priority;
-  volunteerAlert: boolean;
+export const sources = ['app', 'sms', 'qr'] as const;
+export type Source = typeof sources[number];
+export const yesNoUnknown = ['yes', 'no', 'unknown'] as const;
+export type YesNoUnknown = typeof yesNoUnknown[number];
+export const breathingAnswers = ['normal', 'difficult', 'no', 'unknown'] as const;
+export type Breathing = typeof breathingAnswers[number];
+export type TriageAnswers = {
+  category: Category; conscious: YesNoUnknown; breathing: Breathing; redFlag: YesNoUnknown;
+};
+
+export interface NewCase extends TriageAnswers {
   location: Point;
   locationConsent: true;
+  source: Source;
+  cantSpeak: boolean;
+  medicalIdConsent: boolean;
+  createdOffline?: string;
 }
 
-export const crew = { driver: 'driver-1', medic: 'medic-1' } as const;
+export const volunteerStatuses = ['en_route', 'arrived', 'cpr_started', 'aed_picked', 'aed_arrived'] as const;
+export type VolunteerStatus = typeof volunteerStatuses[number];
+export const crewStatuses = ['en_route', 'arrived', 'handover'] as const;
+export type CrewStatus = typeof crewStatuses[number];
+export const wellbeingAnswers = ['ok', 'need_support'] as const;
+export type Wellbeing = typeof wellbeingAnswers[number];
+
+export const profiles = ['reanimation', 'cardiology', 'trauma', 'pediatric', 'general'] as const;
+export type Profile = typeof profiles[number];
+export const capabilityList = ['cardiology', 'stroke', 'trauma', 'pediatrics', 'maternity', 'icu', 'general'] as const;
+export type Capability = typeof capabilityList[number];
+export const loads = ['normal', 'busy', 'full'] as const;
+export type Load = typeof loads[number];
+
+export interface Brigade {
+  id: string; label: string; profile: Profile; location: Point;
+  crew: { driver: string; medic: string };
+}
+export interface Hospital {
+  id: string; label: string; capabilities: Capability[]; load: Load; location: Point;
+}
+
+const brigadeFixtures: [Profile, Point][] = [
+  // Every base is >= 4 km from the demo patient (37.938, 58.395) so an AED runner can beat the ambulance,
+  // while the dispatch test case at (37.96, 58.38) keeps brigade-5 nearest and brigade-1 the best profile match.
+  ['reanimation', { lat: 37.925, lng: 58.345 }],
+  ['general', { lat: 37.92, lng: 58.355 }],
+  ['cardiology', { lat: 37.985, lng: 58.42 }],
+  ['trauma', { lat: 37.9, lng: 58.43 }],
+  ['pediatric', { lat: 37.975, lng: 58.372 }],
+];
+export const brigades: Brigade[] = brigadeFixtures.map(([profile, location], index) => ({
+  id: `brigade-${index + 1}`, label: `Demo Brigade ${index + 1}`, profile, location,
+  crew: { driver: `driver-${index + 1}`, medic: `medic-${index + 1}` },
+}));
+export const brigade = brigades[0];
+
+// Crew authorization derives from the brigade -> crew mapping above.
+export function brigadeOfCrew(actor: Actor): string | undefined {
+  if (actor.role !== 'driver' && actor.role !== 'medic') return;
+  const role = actor.role;
+  return brigades.find(item => item.crew[role] === actor.id)?.id;
+}
+
+export const hospitals: Hospital[] = [
+  {
+    id: 'hospital-1', label: 'Demo ICU Hospital', load: 'normal',
+    capabilities: ['icu', 'cardiology', 'stroke', 'general'], location: { lat: 37.945, lng: 58.385 },
+  },
+  {
+    id: 'hospital-2', label: 'Demo General Hospital', load: 'normal',
+    capabilities: ['general', 'trauma', 'pediatrics'], location: { lat: 37.923, lng: 58.402 },
+  },
+  {
+    id: 'hospital-3', label: 'Demo Regional Hospital', load: 'normal',
+    capabilities: ['cardiology', 'icu', 'maternity', 'pediatrics', 'general'], location: { lat: 37.9, lng: 58.42 },
+  },
+];
+// Explicit mapping from hospital login actors to the facility each one operates.
+export const hospitalActorFacility: Record<string, string> = {
+  'hospital-1': 'hospital-1', 'hospital-2': 'hospital-2', 'hospital-3': 'hospital-3',
+};
+
+export type Hours = { open: string; close: string };
+export interface Aed {
+  id: string; label: string; location: Point; locationText: string; hours: Hours; hoursText: string;
+}
+export const aeds: Aed[] = [
+  {
+    id: 'aed-1', label: 'Demo AED', location: { lat: 37.939, lng: 58.393 },
+    locationText: 'Demo Bazaar, main entrance (synthetic)', hours: { open: '00:00', close: '24:00' }, hoursText: '24/7',
+  },
+  {
+    id: 'aed-2', label: 'Demo Pharmacy AED', location: { lat: 37.943, lng: 58.399 },
+    locationText: 'Demo Pharmacy, front desk (synthetic)', hours: { open: '09:00', close: '18:00' }, hoursText: '09:00-18:00',
+  },
+  {
+    id: 'aed-3', label: 'Demo School AED', location: { lat: 37.935, lng: 58.388 },
+    locationText: 'Demo School, hall (synthetic)', hours: { open: '07:00', close: '15:00' }, hoursText: '07:00-15:00',
+  },
+];
+
+/**
+ * Stage location of the live demo (concept "Live demo script"; also the patient point of most tests).
+ * Volunteer distances from here: volunteer-1 420 m, volunteer-4 500 m, volunteer-2 600 m, volunteer-3 700 m,
+ * volunteer-7 770 m; volunteer-2 and volunteer-4 pass the AED rule via aed-1 (24/7) before any ambulance.
+ */
+export const STAGE_LOCATION: Point = { lat: 37.938, lng: 58.395 };
+
+export interface VolunteerFixture extends Point { id: string; verified: boolean; certExpires: string }
+const VALID_CERT = '2030-12-31';
+export const volunteerFixtures: VolunteerFixture[] = [
+  { id: 'volunteer-1', lat: 37.9407, lng: 58.39835, verified: true, certExpires: VALID_CERT }, // 420 m
+  { id: 'volunteer-2', lat: 37.94214, lng: 58.39061, verified: true, certExpires: VALID_CERT }, // 600 m, AED runner
+  { id: 'volunteer-3', lat: 37.93395, lng: 58.38889, verified: true, certExpires: VALID_CERT }, // 700 m, backup
+  { id: 'volunteer-4', lat: 37.94041, lng: 58.39019, verified: true, certExpires: VALID_CERT }, // 500 m
+  // Near the demo case but excluded: expired certificate, unverified.
+  { id: 'volunteer-5', lat: 37.9385, lng: 58.3955, verified: true, certExpires: '2025-06-30' },
+  { id: 'volunteer-6', lat: 37.9382, lng: 58.3952, verified: false, certExpires: VALID_CERT },
+  // Valid and within 800 m (770 m) but farthest of five: proves the cap of four invitations.
+  { id: 'volunteer-7', lat: 37.9389, lng: 58.4037, verified: true, certExpires: VALID_CERT },
+  // More than 800 m away.
+  { id: 'volunteer-8', lat: 37.96, lng: 58.42, verified: true, certExpires: VALID_CERT },
+  { id: 'volunteer-9', lat: 37.92, lng: 58.37, verified: true, certExpires: VALID_CERT },
+];
 
 export const actors: Actor[] = [
   { id: 'patient-1', role: 'patient' },
   { id: 'patient-2', role: 'patient' },
   { id: 'dispatcher-1', role: 'dispatcher' },
-  { id: crew.driver, role: 'driver' },
-  { id: crew.medic, role: 'medic' },
-  { id: 'hospital-1', role: 'hospital' },
-  { id: 'hospital-2', role: 'hospital' },
-  ...['volunteer-1', 'volunteer-2', 'volunteer-3', 'volunteer-4'].map(id => ({
-    id, role: 'volunteer' as const,
-  })),
+  ...brigades.flatMap(item => [
+    { id: item.crew.driver, role: 'driver' as const },
+    { id: item.crew.medic, role: 'medic' as const },
+  ]),
+  ...Object.keys(hospitalActorFacility).map(id => ({ id, role: 'hospital' as const })),
+  ...volunteerFixtures.map(({ id }) => ({ id, role: 'volunteer' as const })),
 ];
-
-export const brigade = {
-  id: 'brigade-1', label: 'Demo Brigade 1', profile: 'reanimation',
-  location: { lat: 37.931, lng: 58.388 },
-};
-export const hospitals = [
-  {
-    id: 'hospital-1', label: 'Demo ICU Hospital', capabilities: ['icu', 'cardiology'],
-    location: { lat: 37.945, lng: 58.385 },
-  },
-  {
-    id: 'hospital-2', label: 'Demo General Hospital', capabilities: ['general', 'trauma'],
-    location: { lat: 37.923, lng: 58.402 },
-  },
-];
-export const aed = {
-  id: 'aed-1', label: 'Demo AED', location: { lat: 37.939, lng: 58.393 },
-};
-export const volunteerStarts: Record<string, Point> = {
-  'volunteer-1': { lat: 37.939, lng: 58.396 },
-  'volunteer-2': { lat: 37.937, lng: 58.391 },
-  'volunteer-3': { lat: 37.94, lng: 58.391 },
-  'volunteer-4': { lat: 37.939, lng: 58.394 },
-};
 
 export class ApiError extends Error {
-  constructor(public readonly status: number, public readonly code: string, message: string) {
+  /** `messageKey`/`params` let the HTTP layer render `message` in the caller's language. */
+  constructor(
+    public readonly status: number, public readonly code: string, message: string,
+    public readonly messageKey?: MessageKey, public readonly params?: Params,
+  ) {
     super(message);
   }
 }
 
+/** ApiError whose English `message` comes from the dictionary; the HTTP layer re-renders it per language. */
+export function apiError(status: number, code: string, key: MessageKey, params?: Params): ApiError {
+  return new ApiError(status, code, t(key, params, 'en'), key, params);
+}
+
 export function forbidden(): never {
-  throw new ApiError(403, 'FORBIDDEN', 'This action is unavailable for this role.');
+  throw apiError(403, 'FORBIDDEN', 'error.forbidden');
 }
 
 export function notFound(): never {
-  throw new ApiError(404, 'NOT_FOUND', 'Resource not found.');
+  throw apiError(404, 'NOT_FOUND', 'error.not_found');
 }
 
-export function conflict(message: string): never {
+/** `message` is a dictionary key; any other text is passed through unlocalized (kept for additive modules). */
+export function conflict(message: MessageKey | (string & {}), params?: Params): never {
+  if (hasKey(message)) throw apiError(409, 'CONFLICT', message, params);
   throw new ApiError(409, 'CONFLICT', message);
 }

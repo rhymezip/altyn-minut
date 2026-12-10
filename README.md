@@ -9,7 +9,9 @@ Yerel demo yalnızca kurgusal vaka, kimlik ve konum verileri içindir. Tıbbi ka
 
 ## Yerel backend
 
-Node.js **22.13 veya üstü**, npm ve PostgreSQL gerekir. Aşağıdaki Docker Compose komutu yerel PostgreSQL 17 servisini başlatır. Hazır bir PostgreSQL örneği kullanıyorsanız `DATABASE_URL` ile ona bağlanabilirsiniz.
+Node.js **22.13 veya üstü**, npm ve PostgreSQL gerekir. PostgreSQL için iki yol vardır: Docker Compose veya yerel (Docker'sız) kurulum. Hazır bir PostgreSQL örneği kullanıyorsanız `DATABASE_URL` ile ona bağlanabilirsiniz.
+
+**Seçenek 1: Docker Compose** (PostgreSQL 17 servisi)
 
 ```bash
 cd backend
@@ -18,6 +20,28 @@ npm ci
 npm run build
 npm start
 ```
+
+**Seçenek 2: Yerel PostgreSQL (Docker yok)** Homebrew veya paket yöneticisiyle kurulu PostgreSQL 15 veya üstü yeterlidir. Veri dizini `backend/pgdata` altında oluşturulur (depoya eklenmemelidir). Compose dosyasındaki bağlantıyla aynı kullanıcı, parola ve port kullanılır.
+
+```bash
+# Bir kez: veri dizinini oluştur (parola dosyası geçici olarak yazılır)
+printf 'altyn_demo' > /tmp/altyn_pw
+initdb -D backend/pgdata -U altyn --auth=scram-sha-256 --locale=C -E UTF8 --pwfile=/tmp/altyn_pw
+rm /tmp/altyn_pw
+
+# Ayrı bir terminalde sunucuyu başlat (durdurmak için Ctrl+C)
+postgres -D backend/pgdata -p 54329 -c listen_addresses=127.0.0.1
+
+# Bir kez: veritabanını oluştur
+createdb -h 127.0.0.1 -p 54329 -U altyn altyn_minut   # parola: altyn_demo
+
+cd backend
+npm ci
+npm run build
+npm start
+```
+
+Varsayılan `DATABASE_URL` her iki seçenekte de aynıdır: `postgres://altyn:altyn_demo@127.0.0.1:54329/altyn_minut`. Şema geçişleri başlangıçta uygulanır, mevcut bir geliştirme veritabanı (örneğin sürüm 3) yeni sürüme kendiliğinden yükseltilir ve veri kaybolmaz.
 
 API varsayılan olarak `http://127.0.0.1:3001` adresinde çalışır. API çalışırken ikinci terminalde bu komutları çalıştırın.
 
@@ -33,7 +57,7 @@ Başlangıçta backend, PostgreSQL şema geçişlerini uygular ve demo kaynaklar
 
 ## React arayüzü
 
-Serdar, rol ekranlarını `frontend/` altında geliştirir. UI önce oturum açar ve REST çağrıları ile bağlantı kurar. Canlı vaka listesi, aynı oturumla açılan WebSocket akışından gelir. [React entegrasyonu](docs/SERDAR_FRONTEND.md) her ekranın komutlarını, fixture akışını ve yeniden bağlantı modelini içerir.
+Serdar, rol ekranlarını `frontend/` altında geliştirir. UI önce oturum açar ve REST çağrıları ile bağlantı kurar. Canlı vaka listesi, aynı oturumla açılan WebSocket akışından gelir. [React entegrasyonu](docs/SERDAR_FRONTEND.md) her ekranın komutlarını, dil seçimini, simülasyon ve QR akışlarını, fixture akışını ve yeniden bağlantı modelini içerir. Arayüz dili varsayılan olarak Türkmencedir, backend `tk`, `ru` ve `en` destekler.
 
 ## Belgeler
 

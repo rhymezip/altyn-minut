@@ -65,7 +65,6 @@ export const brigades: Brigade[] = brigadeFixtures.map(([profile, location], ind
   id: `brigade-${index + 1}`, label: `Demo Brigade ${index + 1}`, profile, location,
   crew: { driver: `driver-${index + 1}`, medic: `medic-${index + 1}` },
 }));
-export const brigade = brigades[0];
 
 // Crew authorization derives from the brigade -> crew mapping above.
 export function brigadeOfCrew(actor: Actor): string | undefined {

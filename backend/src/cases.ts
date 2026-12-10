@@ -5,7 +5,7 @@ import { seedFixtures } from './database.js';
 import { findDemoRecord, searchDemoRecords } from './demoHistory.js';
 import { DEFAULT_LANG, t, type Lang, type MessageKey, type Params } from './i18n/index.js';
 import {
-  facilityLabel, localizeAed, localizeBrigade, localizeEntry, type LocalizedEntry,
+  capabilityLabel, facilityLabel, localizeAed, localizeBrigade, localizeEntry, type LocalizedEntry,
 } from './localize.js';
 import { isOpenAt, localDate, localHour } from './geo.js';
 import { latLng, plotResponder, type LatLng, type ResponderKind, type ResponderMarker } from './map.js';
@@ -85,6 +85,8 @@ export interface SimulationSnapshot {
   ambulances: SimAmbulance[]; volunteers: SimVolunteer[];
 }
 export interface CapabilityInput { capabilities?: Partial<Record<Capability, boolean>>; load?: Load }
+/** A hospital as the API returns it: runtime capabilities and load plus their localized labels. */
+export type HospitalView = Hospital & { capabilityLabels: string[]; loadLabel: string };
 
 export interface VitalsView {
   current: Vitals;
@@ -246,7 +248,7 @@ export class Cases {
     return this.first<Actor>('SELECT id, role FROM actors WHERE id = $1', id);
   }
 
-  private async hospitalList(): Promise<(Hospital & { capabilityLabels: string[]; loadLabel: string })[]> {
+  private async hospitalList(): Promise<HospitalView[]> {
     const rows = await this.all<{ id: string; data: { label: string; location: Point }; capabilities: Capability[] | null; load: Load | null }>(`
       SELECT f.id, f.data, s.capabilities, s.load FROM facilities f
       LEFT JOIN hospital_state s ON s.hospital_id = f.id WHERE f.kind = 'hospital' ORDER BY f.id
@@ -263,7 +265,7 @@ export class Cases {
 
   private hospitalLabels(capabilities: Capability[], load: Load) {
     return {
-      capabilityLabels: capabilities.map(item => t(`capability.${item}`, {}, this.lang)),
+      capabilityLabels: capabilities.map(item => capabilityLabel(item, this.lang)),
       loadLabel: t(`load.${load}`, {}, this.lang),
     };
   }
@@ -287,7 +289,7 @@ export class Cases {
         return { ...localizeBrigade(item as Brigade, this.lang), availability: busy.has(id) ? 'busy' : 'free' };
       });
     }
-    let hospitalList: Awaited<ReturnType<Cases['hospitalList']>> = [];
+    let hospitalList: HospitalView[] = [];
     if (['dispatcher', 'medic'].includes(actor.role)) hospitalList = await this.hospitalList();
     else if (actor.role === 'hospital') {
       hospitalList = (await this.hospitalList()).filter(item => item.id === hospitalActorFacility[actor.id]);
@@ -300,7 +302,7 @@ export class Cases {
     };
   }
 
-  async setCapabilities(actor: Actor, input: CapabilityInput): Promise<Hospital & { capabilityLabels: string[]; loadLabel: string }> {
+  async setCapabilities(actor: Actor, input: CapabilityInput): Promise<HospitalView> {
     if (actor.role !== 'hospital') forbidden();
     const facilityId = hospitalActorFacility[actor.id] ?? notFound();
     const current = (await this.hospitalList()).find(item => item.id === facilityId) ?? notFound();

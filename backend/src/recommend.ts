@@ -2,7 +2,6 @@ import { DEFAULT_LANG, t, type Lang, type MessageKey, type Params } from './i18n
 import { ambulanceMinutes, haversineKm } from './geo.js';
 import type { Capability, Category, Load, Point, Priority, Profile } from './model.js';
 
-export { ROAD_FACTOR, SPEED_OTHER_KMH, SPEED_P1_KMH } from './geo.js';
 export const BUSY_PENALTY_MIN = 5;
 export const DUAL_DISPATCH_GAP_MIN = 5;
 

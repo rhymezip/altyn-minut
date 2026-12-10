@@ -1,6 +1,6 @@
 # Serdar için React entegrasyonu
 
-Backend'i [README'deki](../README.md) adımlarla ayağa kaldır. React arayüzünde aktör seçici, rol ekranı ve ortak API istemcisiyle başla. Haritayı her rolün dönen vaka görünümüne bağla. Sunucu sözleşmesi için [OpenAPI dosyası](openapi.json) ve [API rehberi](API.md) birlikte kullanılabilir. Bu belge son sözleşmeyi (triyaj cevapları, yerelleştirme, QR tıbbi kimlik, simülatör) özetler. Ayrıntılı alan listesi API rehberindedir.
+Backend'i [README'deki](../README.md) adımlarla ayağa kaldır. React arayüzünde aktör seçici, rol ekranı ve ortak API istemcisiyle başla. Haritayı her rolün dönen vaka görünümüne bağla. Sunucu sözleşmesi için [OpenAPI dosyası](openapi.json) ve [API rehberi](API.md) birlikte kullanılabilir. Bu belge son sözleşmeyi (triyaj cevapları, yerelleştirme, QR tıbbi kimlik, simülatör, harita verisi) özetler. Ayrıntılı alan listesi API rehberindedir. `docs/openapi.json` bir backend testiyle canlı yanıtlara karşı denetlenir: belgede olmayan alan testten geçmez.
 
 ## Yerel Vite bağlantısı
 
@@ -27,6 +27,8 @@ Telefonla prova için Vite'ı yerel ağda dinlet. Telefonda açılan sayfa ve AP
 3. **Dil.** Varsayılan Türkmencedir (`tk`), ayrıca `ru` ve `en`. Aşağıdaki "Dil" bölümüne bak.
 4. **Simülasyon** dispeçer demo panelinden başlar, ekranlar gerçek GPS göndermek zorunda değildir.
 5. **Tıbbi kimlik** isteğe bağlıdır ve onamla gider.
+6. **Harita verisi hazır gelir.** Vaka görünümündeki `responders[]` her işaretçi için `route`, `etaSeconds`, `etaMinutes`, `arrived`, `bearing`, `markerId` ve çevrilmiş `label` taşır. Statik katmanlar `GET /api/map/layers`, açılış görünümü `scenario.map`. Arayüzde mesafe veya süre hesaplama.
+7. **Dürüstlük etiketleri sunucudan gelir.** `scenario.labels` (karar desteği, kurgusal veri, simülasyon, tahmin, rota tahmini) ve önerilerdeki `decisionSupport` metnini ilgili ekranda göster (kural 6.6, 8.4).
 
 ## Dil
 
@@ -47,23 +49,23 @@ Her çevrilen metnin yanında makine kodu vardır (`…Code`, bazen `…Params`)
 | --- | --- | --- | --- |
 | Hepsi | Rol seçici | `GET /api/demo/scenario` (herkese açık: aktör kimlikleri, sahne konumu) | `POST /api/demo/session` `{actorId, pin, lang?}`, token ve `actor.role` oturuma alınır |
 | Hasta | SOS | WebSocket vaka listesi | `POST /api/cases` (triyaj cevapları, konum onayı, isteğe bağlı `medicalId` / `qrPayload`). Çevrimdışıysa `POST /api/cases/sms-code`, ağ gelince `POST /api/cases/sync` |
-| Hasta | Takip | `GET /api/cases/:id` veya WebSocket | `POST /api/cases/:id/messages` `{presetId, number?}` (hazır mesajlar `GET /api/message-presets`), `POST /api/cases/:id/worsened`, `POST /api/cases/:id/medical-id` (ekle ya da onayı geri çek), `POST /api/cases/:id/location` |
+| Hasta | Takip | `GET /api/cases/:id` veya WebSocket (`responders[]`: ambulans ve gönüllüler, ETA geri sayımı, kimlik yok) | `POST /api/cases/:id/messages` `{presetId, number?}` (hazır mesajlar `GET /api/message-presets`), `POST /api/cases/:id/worsened`, `POST /api/cases/:id/medical-id` (ekle ya da onayı geri çek). Hasta konum göndermez, vaka konumu çağrıdaki konumdur. Kapanınca `locationSharingEnded.text` göster |
 | Hasta | Tıbbi kimlik / QR | | `POST /api/medical-id/qr` `{medicalId}` ile çıkartma yükü üretir. Okutulunca `POST /api/cases` gövdesinde `source:"qr"` + `qrPayload` |
 | Gönüllü | Davet | `GET /api/cases`, WebSocket | `POST /api/cases/:id/accept` veya `/decline`. Kabulden sonra `instruction` (CPR veya AED) gösterilir |
-| Gönüllü | Görev | WebSocket | `POST /api/cases/:id/volunteer-status` `{status}` (`en_route`, `arrived`, `cpr_started`, `aed_picked`, `aed_arrived`), `POST /api/cases/:id/location`. Kapanınca `POST /api/cases/:id/debrief` `{wellbeing}` |
-| Dispeçer | Vaka listesi ve harita | `GET /api/cases`, `GET /api/roster`, WebSocket | `GET /api/cases/:id/recommendation` (ekip önerisi), `POST /api/cases/:id/dispatch` `{brigadeId}` (çift sevk için ikinci ekip), `POST /api/cases/:id/priority` `{priority, reason}`, `POST /api/cases/:id/messages`, `POST /api/cases/:id/cancel` `{reason}`, `POST /api/cases/:id/close` |
+| Gönüllü | Görev ve AED haritası | WebSocket, `GET /api/map/layers` (yalnız AED noktaları) | `POST /api/cases/:id/volunteer-status` `{status}` (`en_route`, `arrived`, `cpr_started`, `aed_picked`, `aed_arrived`; `aed_arrived` için önce `aed_picked`), `POST /api/cases/:id/location`. Kendi işaretçisi `responders[0]`, rotası AED üzerinden. Kapanınca `POST /api/cases/:id/debrief` `{wellbeing}` |
+| Dispeçer | Vaka listesi ve harita | `GET /api/cases`, `GET /api/roster`, `GET /api/map/layers`, WebSocket | `GET /api/cases/:id/recommendation` (ekip önerisi), `POST /api/cases/:id/dispatch` `{brigadeId}` (çift sevk için ikinci ekip), `POST /api/cases/:id/priority` `{priority, reason}`, `POST /api/cases/:id/messages`, `POST /api/cases/:id/cancel` `{reason}`, `POST /api/cases/:id/close` |
 | Dispeçer | Demo paneli | `GET /api/demo/scenario` | `POST /api/demo/simulation` `{caseId, action:"start"\|"stop", speed?}`, `POST /api/demo/reset` |
 | Dispeçer | Analitik ve ön konumlandırma | | `GET /api/analytics`, `GET /api/audit?caseId=`, `GET /api/prepositioning?hour=` |
-| Sürücü | Görev | `GET /api/cases`, WebSocket | `POST /api/cases/:id/crew-status` `{status}` (`en_route`, `arrived`, `handover`), `POST /api/cases/:id/location` |
+| Sürücü | Görev | `GET /api/cases`, WebSocket (yalnız kendi ambulansının rotası ve ETA'sı) | `POST /api/cases/:id/crew-status` `{status}` (`en_route`, `arrived`, `handover`, yalnız ileri), `POST /api/cases/:id/location` |
 | Sağlık personeli | Vaka ve ölçümler | `GET /api/cases/:id` | `POST /api/cases/:id/vitals` (kısmi gönderim serbest). Yanıtta `vitals.news2`, `vitals.current`, `vitals.history`, `priorityReviewSuggested` |
-| Sağlık personeli | Hastane seçimi | `GET /api/roster`, `GET /api/cases/:id/hospital-recommendation` | `POST /api/cases/:id/pre-alert` `{hospitalId}` (yeniden yönlendirme dahil), `POST /api/cases/:id/crew-status` |
+| Sağlık personeli | Hastane seçimi | `GET /api/roster`, `GET /api/map/layers` (hastaneler), `GET /api/cases/:id/hospital-recommendation` | `POST /api/cases/:id/pre-alert` `{hospitalId}` (yeniden yönlendirme dahil), `POST /api/cases/:id/crew-status` |
 | Sağlık personeli | Geçmiş | | `POST /api/cases/:id/history/search` `{firstName,lastName}`, `…/history/confirm` `{demoId,consent:true}`, `…/history/share` `{entryIds}` |
 | Sağlık personeli | Aile bildirimi | | `POST /api/cases/:id/family-notification` `{consent:true}`. Yanıtta `smsText`, `smsUri` (varsa `recipient`) |
 | Hastane | Gelen vakalar | `GET /api/cases`, WebSocket | `POST /api/cases/:id/ready`, `POST /api/hospitals/me/capabilities` `{capabilities?, load?}` |
 
 Ağ katmanı ham token, rol ve vaka görünümünden oluşan oturum durumunu yönetir. Ekranlar arası seçim ve form değerlerini ayrı UI durumunda tut. Rolü oturum yanıtındaki `actor.role` üzerinden seç. Ekran URL’sinden yetki veya ekip kimliği türetme. Rol değişince önceki akışı durdur ve listeyi temizle. Demo için her cihazda bir rol açmak, iki gönüllüyü ayrı oturumlarda göstermeyi kolaylaştırır.
 
-Ekranların ne göreceği sunucuda rol başına süzülür: gönüllü hastanın kimliğini ve tıbbi verisini görmez, dispeçer tıbbi kimlikte yalnız `medicalIdAttached` bayrağını görür, tıbbi kimlik verisi yalnız hastada, birincil ekibin sağlık personelinde ve ön bildirim hedefi hastanede bulunur. İstemcide ek süzme yapma, görünümde olmayan alanı varsayma.
+Ekranların ne göreceği sunucuda rol başına süzülür: gönüllü hastanın kimliğini ve tıbbi verisini görmez, dispeçer tıbbi kimlikte yalnız `medicalIdAttached` bayrağını görür, tıbbi kimlik verisi yalnız hastada, birincil ekibin sağlık personelinde ve ön bildirim hedefi hastanede bulunur. Ölçümler, çağrı kartı ve demo geçmişi de yalnız birincil ekibin sağlık personeline gelir (çift sevkteki ikinci ekip görmez). İstemcide ek süzme yapma, görünümde olmayan alanı varsayma.
 
 ### Tıbbi kimlik ve QR akışı
 
@@ -76,9 +78,28 @@ Ekranların ne göreceği sunucuda rol başına süzülür: gönüllü hastanın
 
 Dispeçer demo panelindeki "Simülasyonu başlat" düğmesi ekibi atadıktan sonra `POST /api/demo/simulation` `{caseId, action:"start", speed}` çağırır. `speed` değerini `GET /api/demo/scenario` yanıtındaki `simulation.recommendedSpeed` alanından al (şu an 3: gönüllüler yaklaşık 72–120 sn, ambulans yaklaşık 166 sn içinde varır, yani sahnede yaklaşık 3 dakika). Hız 1..20 aralığında bir çarpandır. Çalışırken sunucu ambulans ve gönüllü konumlarını ve durumlarını kendisi ilerletir (`en_route`, `arrived`, `cpr_started`, `aed_picked`, `aed_arrived`), WebSocket listesi bunları yansıtır. Telefonlar GPS göndermek zorunda değildir. Vaka görünümündeki `simulation: {running, speed}` alanı hasta, dispeçer ve sağlık personeli ekranında görünür bir "Simülasyon" etiketi çizmelidir (kural 8.4). Durdurmak için `action:"stop"`. Vaka kapanınca, iptal edilince, tüm katılımcılar varınca ve `demo/reset` ile simülasyon kendiliğinden durur. Gönüllüler her zaman ambulanstan önce varır, bunu sahnede anlatabilirsin.
 
+### Harita (Leaflet)
+
+Sunucu mesafe, süre ve yön hesaplar, arayüz yalnız çizer. Açılışta `scenario.map` ile görünümü kur, her vaka anlık görüntüsünde işaretçileri `markerId` anahtarıyla güncelle.
+
+```ts
+map.fitBounds(scenario.map.bounds)                     // [[güney, batı], [kuzey, doğu]]
+for (const r of view.responders ?? []) {
+  upsertMarker(r.markerId, [r.lat, r.lng], { label: r.label, rotation: r.bearing ?? 0, done: r.arrived })
+  upsertPolyline(r.markerId, r.route, { dashArray: "6 6" })   // düz çizgi, varınca boş dizi
+  setEta(r.markerId, r.arrived ? "✓" : `${r.etaMinutes} min`)
+}
+// Rota ve süre tahmindir: haritanın köşesinde scenario.labels.routeEstimate.text göster.
+```
+
+- `responders` rol başına süzülür: hasta, dispeçer ve sağlık personeli hepsini, sürücü yalnız kendi ambulansını, atanmış gönüllü yalnız kendisini alır. Kimlik yoktur, etiketler `Meýletinçi 1 · CPR` gibidir. Dispeçer listesi (`volunteers[]`) aynı `markerId` ile işaretçiye bağlanır.
+- AED koşucusunun rotası `aed_picked` bildirilene kadar AED üzerinden geçer, sonra doğrudan hastaya gider.
+- `etaMinutes` ekip önerisiyle aynı yuvarlanır. Geri sayım için `etaSeconds` kullan, her yeni anlık görüntüde yeniden eşitle.
+- Statik katmanlar: `GET /api/map/layers`. Dispeçer ekipleri (`base`, canlı `position`, `availabilityLabel`), hastaneleri (`capabilityLabels`, `loadLabel`), AED noktalarını (`openNow`, `openLabel`), aktif gönüllüleri (`Meýletinçi N`, kimliksiz) ve ilçe talebini (`districts`, sentetik, tahmin) alır. Gönüllü yalnız AED, sağlık personeli yalnız hastaneler alır. Katman verisi durağandır, vaka değiştikçe veya birkaç saniyede bir yeniden oku.
+
 ### Ölçümler ve NEWS2
 
-`POST /api/cases/:id/vitals` yalnız atanan birincil ekibin sağlık personeli içindir. Alanlar: `respiratoryRate`, `spo2`, `oxygen`, `systolicBp`, `pulse`, `consciousness` (`A|C|V|P|U`), `temperature`, `patientGroup`, `checklist`, `notes`. Yanıttaki `vitals.news2` toplam puanı, `risk` kodunu, `riskLabel` metnini, parametre puanlarını (`scores`) ve eksik parametreleri (`missing`) verir. Çocuk ve gebelikte `applicable:false` gelir, puan gösterme, açıklamayı (`reason`) göster. `priorityReviewSuggested: true` ise dispeçer ekranında "önceliği gözden geçir" önerisi çıkar, öncelik otomatik değişmez (`POST …/priority`, gerekçe zorunlu).
+`POST /api/cases/:id/vitals` yalnız atanan birincil ekibin sağlık personeli içindir. Alanlar: `respiratoryRate`, `spo2`, `oxygen`, `systolicBp`, `pulse`, `consciousness` (`A|C|V|P|U`), `temperature`, `patientGroup`, `checklist`, `notes`. Sahnede demo adımı 9 için `scenario.vitals` gövdesini gönder (NEWS2 = 8, yüksek risk). Yanıttaki `vitals.news2` toplam puanı, `risk` kodunu, `riskLabel` metnini, parametre puanlarını (`scores`) ve eksik parametreleri (`missing`) verir. Çocuk ve gebelikte `applicable:false` gelir, puan gösterme, açıklamayı (`reason`) göster. `priorityReviewSuggested: true` ise dispeçer ekranında "önceliği gözden geçir" önerisi çıkar, öncelik otomatik değişmez (`POST …/priority`, gerekçe zorunlu).
 
 ### Hastane yetkinlikleri
 
@@ -100,7 +121,7 @@ Tüm PIN değerleri `2026`. Vaka oluşturmada yeni bir `Idempotency-Key` gönder
 | --- | --- | --- | --- | --- |
 | 0 | Senaryoyu oku | herkese açık | `GET /api/demo/scenario` | |
 | 1 | Oturumlar | her cihaz | `POST /api/demo/session` | `{"actorId":"patient-1","pin":"2026","lang":"tk"}` (diğerleri: `volunteer-1`, `volunteer-2`, `dispatcher-1`, `driver-1`, `medic-1`, `hospital-1`) |
-| 2 | Tıbbi kimlik QR yükü (isteğe bağlı) | `patient-1` | `POST /api/medical-id/qr` | `{"medicalId":{"bloodType":"A+","allergies":["Penicillin"],"chronicConditions":["Hypertension"],"medications":["Aspirin"],"emergencyContact":{"name":"Demo Relative","phone":"+993 12 345678"},"birthYear":1968,"notes":"Synthetic demo data"}}` |
+| 2 | Tıbbi kimlik QR yükü (isteğe bağlı) | `patient-1` | `POST /api/medical-id/qr` | `{"medicalId":{"bloodType":"A+","allergies":["Penisillin"],"chronicConditions":["Gipertoniýa"],"medications":["Aspirin"],"emergencyContact":{"name":"Demo garyndaşy","phone":"+993 12 345678"},"birthYear":1968,"notes":"Toslama demo maglumatlary"}}` (aynısı `scenario.medicalId.data`) |
 | 3 | Demo çağrısı (arrest) | `patient-1` | `POST /api/cases` | `{"category":"heart","conscious":"no","breathing":"no","redFlag":"unknown","location":{"lat":37.938,"lng":58.395},"locationConsent":true}` (QR ile: `"source":"qr","qrPayload":"AM1:…"`, onamlı formda: `"medicalId":{…},"medicalIdConsent":true`) |
 | 4 | CPR görevine ilk kabul | `volunteer-1` | `POST /api/cases/:id/accept` | `{}` |
 | 5 | AED görevine ikinci kabul | `volunteer-2` | `POST /api/cases/:id/accept` | `{}` |
@@ -111,7 +132,7 @@ Tüm PIN değerleri `2026`. Vaka oluşturmada yeni bir `Idempotency-Key` gönder
 | 10 | Simülasyonu başlat | `dispatcher-1` | `POST /api/demo/simulation` | `{"caseId":"<id>","action":"start","speed":3}` (hız senaryodaki `simulation.recommendedSpeed`) |
 | 11 | Elle ilerletmek istersen: gönüllü durumu | `volunteer-1` | `POST /api/cases/:id/volunteer-status` | `{"status":"en_route"}` sonra `arrived`, `cpr_started` |
 | 12 | Elle ekip durumu | `driver-1` | `POST /api/cases/:id/crew-status` | `{"status":"arrived"}` |
-| 13 | Ölçümler | `medic-1` | `POST /api/cases/:id/vitals` | `{"respiratoryRate":24,"spo2":93,"systolicBp":105,"pulse":112,"consciousness":"A","temperature":37.2,"oxygen":false}` |
+| 13 | Ölçümler (NEWS2 = 8) | `medic-1` | `POST /api/cases/:id/vitals` | `{"respiratoryRate":26,"spo2":90,"oxygen":true,"systolicBp":120,"pulse":88,"consciousness":"A","temperature":37}` (aynısı `scenario.vitals`) |
 | 14 | Geçmiş ara | `medic-1` | `POST /api/cases/:id/history/search` | `{"firstName":"Mergen","lastName":"Demoýew"}` |
 | 15 | Geçmişi aç | `medic-1` | `POST /api/cases/:id/history/confirm` | `{"demoId":"DEMO-001","consent":true}` |
 | 16 | Hastane önerisini oku | `medic-1` | `GET /api/cases/:id/hospital-recommendation` | |
@@ -125,7 +146,7 @@ Tüm PIN değerleri `2026`. Vaka oluşturmada yeni bir `Idempotency-Key` gönder
 | 24 | Ön konumlandırma (isteğe bağlı) | `dispatcher-1` | `GET /api/prepositioning?hour=13` | saat için `prepositioning.suggestedHour` kullan |
 | 25 | Provalar arası sıfırlama | `dispatcher-1` | `POST /api/demo/reset` | `{}` |
 
-Adım 10'dan sonra 11 ve 12 gerekmez, simülatör bunları yazar. Canlı ekranlarda geçişi belirleyen veri sunucunun tam vaka listesidir. Sahne konumunda davet edilenler en yakından başlayarak `volunteer-1` (420 m), `volunteer-4` (500 m), `volunteer-2` (600 m), `volunteer-3` (700 m). `volunteer-7` (770 m) dördüncüden uzak olduğu için çağrılmaz.
+Adım 10'dan sonra 11 ve 12 gerekmez, simülatör bunları yazar. Bu tablonun tamamını Türkmence dökümle `backend/scripts/demo-walkthrough.sh` çalıştırır (`API=http://127.0.0.1:3001 SPEED=20 ./scripts/demo-walkthrough.sh`), her prova öncesi backend'in hazır olduğunu böyle doğrula. Canlı ekranlarda geçişi belirleyen veri sunucunun tam vaka listesidir. Sahne konumunda davet edilenler en yakından başlayarak `volunteer-1` (420 m), `volunteer-4` (500 m), `volunteer-2` (600 m), `volunteer-3` (700 m). `volunteer-7` (770 m) dördüncüden uzak olduğu için çağrılmaz.
 
 ## Terminalden ilk çağrı
 
@@ -170,6 +191,6 @@ Bağlantı kesilirse 1 saniyeden başlayan, üst sınırı 10 saniye olan bir ge
 
 ## Harita ve erişilebilirlik
 
-Hasta, ekip ve gönüllü işaretçilerini yalnızca ilgili rol görünümündeki koordinatlar üzerinden çiz. Veriler temizlenince işaretçileri ve vaka rotasını kaldır. AED fixture işaretçileri, gönüllünün açık vakasındaki görevindeyken bağlam sağlar. Simüle rota açarsan düz çizgiyi ve süreyi ekranda tahmin olarak etiketle. İnternet bağlantısına ihtiyaç duymayan bir düz harita zemini prova için yeterlidir. OSM tile kullanırsan haritada kaynak atfını göster, çevrimdışı prova için yerel demo zeminini kullan. [OSM tile kullanım politikası](https://operations.osmfoundation.org/policies/tiles/)
+Hasta, ekip ve gönüllü işaretçilerini yalnızca ilgili rol görünümündeki `responders[]` üzerinden çiz. Veriler temizlenince (vaka kapanınca `responders` gelmez) işaretçileri ve rotaları kaldır. Gönüllünün AED haritası `GET /api/map/layers` içindeki `aeds` katmanıdır. Düz çizgi rotayı ve süreyi `scenario.labels.routeEstimate.text` ile tahmin olarak etiketle, simülasyon çalışırken `view.simulation.label` metnini göster. İnternet bağlantısına ihtiyaç duymayan bir düz harita zemini prova için yeterlidir. OSM tile kullanırsan haritada kaynak atfını göster, çevrimdışı prova için yerel demo zeminini kullan. [OSM tile kullanım politikası](https://operations.osmfoundation.org/policies/tiles/)
 
-Önceliği hem metin hem renkle göster. Buton metnini rolün günlük diliyle yaz ve ağ beklerken tekrarlanan tıklamaları engelle. Hastaya vaka kapanınca konum paylaşımının bittiğini göster. Sağlık personeli, dispeçer ve hastane ekranındaki karar desteği ibaresi, arayüzün kapsamını açık tutar. Ön konumlandırma, öneri süreleri ve NEWS2 gibi tahmin alanlarını "tahmin" veya "karar desteği" olarak etiketle.
+Önceliği hem metin hem renkle göster. Buton metnini rolün günlük diliyle yaz ve ağ beklerken tekrarlanan tıklamaları engelle. Hastaya vaka kapanınca konum paylaşımının bittiğini göster. Sağlık personeli, dispeçer ve hastane ekranındaki karar desteği ibaresi (`scenario.labels.decisionSupport.text`, önerilerde `decisionSupport`) arayüzün kapsamını açık tutar. Ön konumlandırma, öneri süreleri ve NEWS2 gibi tahmin alanlarını "tahmin" veya "karar desteği" olarak etiketle.

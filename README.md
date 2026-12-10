@@ -41,7 +41,7 @@ npm run build
 npm start
 ```
 
-Varsayılan `DATABASE_URL` her iki seçenekte de aynıdır: `postgres://altyn:altyn_demo@127.0.0.1:54329/altyn_minut`. Şema geçişleri başlangıçta uygulanır, mevcut bir geliştirme veritabanı (örneğin sürüm 3) yeni sürüme kendiliğinden yükseltilir ve veri kaybolmaz.
+Varsayılan `DATABASE_URL` her iki seçenekte de aynıdır: `postgres://altyn:altyn_demo@127.0.0.1:54329/altyn_minut`. Şema geçişleri başlangıçta uygulanır, mevcut bir geliştirme veritabanı (örneğin sürüm 3 veya 4) güncel sürüme (5) kendiliğinden yükseltilir ve veri kaybolmaz.
 
 API varsayılan olarak `http://127.0.0.1:3001` adresinde çalışır. API çalışırken ikinci terminalde bu komutları çalıştırın.
 
@@ -53,11 +53,13 @@ curl -fsS http://127.0.0.1:3001/api/demo/session \
   -d '{"actorId":"dispatcher-1","pin":"2026"}'
 ```
 
-Başlangıçta backend, PostgreSQL şema geçişlerini uygular ve demo kaynaklarını hazırlar. Şema geçişlerini ayrı çalıştırmak için build sonrasında `npm run migrate` kullanın. Backend testlerini `backend/` dizininde `npm test` ile çalıştırın. Testler kendi PostgreSQL şemasını oluşturur ve sonunda kaldırır. Ayrı bir test veritabanı için `TEST_DATABASE_URL` tanımlayın. Demo hesabı ve servis yapılandırması [API rehberinde](docs/API.md) listelenir.
+Sahne akışını baştan sona Türkmence prova etmek için API çalışırken `backend/` dizininde `API=http://127.0.0.1:3001 ./scripts/demo-walkthrough.sh` çalıştırın (`SPEED=20` hızlı kontrol). Betik demoyu sıfırlar, 12 adımı her cihazın oturumuyla oynatır ve bir adım başarısız olursa sıfırdan farklı kodla çıkar.
+
+Başlangıçta backend, PostgreSQL şema geçişlerini uygular ve demo kaynaklarını hazırlar. Şema geçişlerini ayrı çalıştırmak için build sonrasında `npm run migrate` kullanın. Backend testlerini `backend/` dizininde `npm test` ile çalıştırın. Testler kendi PostgreSQL şemasını oluşturur ve sonunda kaldırır. Bir test, `docs/openapi.json` sözleşmesini canlı yanıtlara karşı denetler. Ayrı bir test veritabanı için `TEST_DATABASE_URL` tanımlayın. Demo hesabı ve servis yapılandırması [API rehberinde](docs/API.md) listelenir.
 
 ## React arayüzü
 
-Serdar, rol ekranlarını `frontend/` altında geliştirir. UI önce oturum açar ve REST çağrıları ile bağlantı kurar. Canlı vaka listesi, aynı oturumla açılan WebSocket akışından gelir. [React entegrasyonu](docs/SERDAR_FRONTEND.md) her ekranın komutlarını, dil seçimini, simülasyon ve QR akışlarını, fixture akışını ve yeniden bağlantı modelini içerir. Arayüz dili varsayılan olarak Türkmencedir, backend `tk`, `ru` ve `en` destekler.
+Serdar, rol ekranlarını `frontend/` altında geliştirir. UI önce oturum açar ve REST çağrıları ile bağlantı kurar. Leaflet haritası için rota, ETA, yön ve rol bazlı katmanlar backend'den hazır gelir. Canlı vaka listesi, aynı oturumla açılan WebSocket akışından gelir. [React entegrasyonu](docs/SERDAR_FRONTEND.md) her ekranın komutlarını, dil seçimini, simülasyon ve QR akışlarını, fixture akışını ve yeniden bağlantı modelini içerir. Arayüz dili varsayılan olarak Türkmencedir, backend `tk`, `ru` ve `en` destekler.
 
 ## Belgeler
 

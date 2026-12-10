@@ -1,6 +1,8 @@
 # API rehberi
 
-Temel adres yerel geliştirmede `http://127.0.0.1:3001`. Korunan uçlara `Authorization: Bearer <token>` gönderin. JSON gövdesi olan isteklerde `Content-Type: application/json` kullanın. Oturum anahtarı yalnız ilgili rol oturumunda tutulur. Demo anahtarının süresi 12 saattir. Backend yeniden başlayınca bellek içi oturumlar sona erer. Sahne provasından önce kullandığınız her cihazda ilgili aktörle oturum açın.
+Temel adres yerel geliştirmede `http://127.0.0.1:3001`. Korunan uçlara `Authorization: Bearer <token>` gönderin. JSON gövdesi olan isteklerde `Content-Type: application/json` kullanın. Oturum anahtarı yalnız ilgili rol oturumunda tutulur. Demo anahtarının süresi 12 saattir. Backend yeniden başlayınca bellek içi oturumlar sona erer. Her aktör en çok 20 açık oturum tutar: 21. girişte o aktörün en eski oturumu kapanır, diğer cihazlar etkilenmez (bir cihazdaki giriş döngüsü sahnedeki diğer cihazları kilitleyemez). Sahne provasından önce kullandığınız her cihazda ilgili aktörle oturum açın.
+
+Sahne akışının tamamı `backend/scripts/demo-walkthrough.sh` ile Türkmence bir döküm halinde prova edilir (bash, curl ve node). Betik önce demoyu sıfırlar, her adımı ilgili cihazın oturumuyla çalıştırır ve ilk başarısız adımda sıfırdan farklı kodla çıkar. `SPEED=20` hızlı kontrol, varsayılan sahne hızıdır.
 
 | Ortam değişkeni | Varsayılan |
 | --- | --- |
@@ -47,32 +49,33 @@ Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 | --- | --- | --- |
 | `GET /health` | | Sağlık kontrolü |
 | `POST /api/demo/session` | `{actorId, pin, lang?}` | Demo oturumu açar. `lang` oturum dilidir |
-| `GET /api/demo/scenario` | | Herkese açık. Sahne konumu, cihaz aktörleri, arrest cevapları, geçmiş araması ve beklenen davetler |
+| `GET /api/demo/scenario` | | Herkese açık. Sahne konumu, açılış harita görünümü (`map`), dürüstlük etiketleri (`labels`), cihaz aktörleri, arrest cevapları, NEWS2 = 8 veren ölçüm örneği (`vitals`), geçmiş araması ve beklenen davetler |
 | `GET /api/roster` | | Role uygun ekip, hastane ve AED fixture kayıtları |
+| `GET /api/map/layers` | | Role göre statik harita katmanları (aşağıda "Harita") |
 | `GET /api/cases` | | Rol ve vaka bağıyla süzülmüş liste |
 | `POST /api/cases` | `{category, conscious, breathing, redFlag, location, locationConsent, source?, cantSpeak?, medicalIdConsent?, medicalId?, qrPayload?}` | Hasta kendi vakasını oluşturur. Öncelik ve gönüllü çağrısı sunucuda hesaplanır |
 | `POST /api/cases/sms-code` | `{category, conscious, breathing, redFlag, location}` | Hasta, çevrimdışı SMS kodunu alır. Kayıt oluşturmaz |
 | `POST /api/cases/sync` | Vaka gövdesi + `createdOffline` | Hasta, çevrimdışı kaydedilen çağrıyı `source: sms` ile gönderir |
 | `GET /api/message-presets` | | Rolün hazır mesaj listesi (hasta, dispeçer) |
 | `GET /api/analytics` | | Dispeçer: sayımlar ve audit zamanlarından süreler |
-| `GET /api/audit?caseId=` | | Dispeçer: audit kaydı, isteğe bağlı vaka süzgeci |
+| `GET /api/audit?caseId=` | | Dispeçer: en yeni 1000 audit kaydı (eskiden yeniye), `truncated` daha eski kayıt atlandığını söyler. `caseId` tam UUID olmalı, aksi halde 400 |
 | `POST /api/demo/reset` | Boş | Dispeçer: demo verisini sıfırlar ve fixture kayıtlarını yeniden yükler. `DEMO_RESET=0` ise 403 |
 | `GET /api/cases/:id` | | Erişilebilir bir vakanın rol görünümü |
-| `POST /api/cases/:id/accept` | Boş | Davet edilen gönüllü çağrıyı kabul eder |
-| `POST /api/cases/:id/decline` | Boş | Davet edilen gönüllü reddeder. Vaka görünümünden kalkar |
-| `POST /api/cases/:id/volunteer-status` | `{status}` | Atanan gönüllü: `en_route`, `arrived`, `cpr_started`, `aed_picked`, `aed_arrived` |
+| `POST /api/cases/:id/accept` | Boş | Davet edilen gönüllü çağrıyı kabul eder. Hastane hazır olduktan veya ekip `handover` dedikten sonra `409 error.volunteers_released` |
+| `POST /api/cases/:id/decline` | Boş | Davet edilen gönüllü reddeder. Vaka görünümünden kalkar. Tekrar veya kapanmış vakada değişiklik yapmaz, denetime yazılmaz |
+| `POST /api/cases/:id/volunteer-status` | `{status}` | Atanan gönüllü: `en_route`, `arrived`, `cpr_started`, `aed_picked`, `aed_arrived`. `aed_arrived` için önce `aed_picked` gerekir (`409 error.aed_not_picked`). Aynı durumun tekrarı 200 döner, ikinci olay ve denetim kaydı yazılmaz |
 | `POST /api/cases/:id/debrief` | `{wellbeing}` | Vaka kapandıktan sonra gönüllü: `ok` veya `need_support` |
 | `POST /api/cases/:id/worsened` | Boş | Vaka sahibi hasta durumun kötüleştiğini bildirir |
 | `POST /api/cases/:id/messages` | `{presetId, number?}` | Hasta veya dispeçer hazır mesaj gönderir |
-| `POST /api/cases/:id/crew-status` | `{status}` | Atanan sürücü veya sağlık personeli: `en_route`, `arrived`, `handover` |
-| `POST /api/cases/:id/cancel` | `{reason}` | Dispeçer kapanmamış vakayı iptal eder, kaynakları serbest bırakır |
+| `POST /api/cases/:id/crew-status` | `{status}` | Birincil ekibin sürücüsü veya sağlık personeli: `en_route`, `arrived`, `handover`. Yalnız ileri gider (geri adım `409 error.crew_status_order`), aynı durumun tekrarı 200 döner ve denetime yazılmaz |
+| `POST /api/cases/:id/cancel` | `{reason}` | Dispeçer kapanmamış vakayı iptal eder, kaynakları serbest bırakır. `reason` kırpılır, 1–280 karakter (`error.cancel_reason`) |
 | `POST /api/cases/:id/dispatch` | `{brigadeId}` | Dispeçer ekibi atar. Çift sevk için ikinci (en çok 2) ekip aynı uçla atanır. Meşgul sayılan ekip: kapanmamış bir vakaya bağlı (birincil veya ikincil) ekip |
 | `POST /api/cases/:id/location` | `{lat, lng}` | İlişkili katılımcının demo konumunu günceller |
 | `POST /api/cases/:id/pre-alert` | `{hospitalId}` | Atanan sağlık personeli bir hastaneye ön bildirim gönderir. `pre_alerted` veya `ready` iken başka hastaneye yönlendirir, durum yeni hastane için `pre_alerted` olur, eski hastane vakayı görmez |
 | `POST /api/cases/:id/ready` | Boş | Bildirimi alan hastane hazır olduğunu bildirir |
 | `POST /api/cases/:id/close` | Boş | Dispeçer hazır vaka akışını kapatır |
-| `GET /api/cases/:id/recommendation` | | Yalnız dispeçer. Boş ekipler için en iyi 3 öneri, gerekçe ve çift sevk önerisi (tahmin) |
-| `GET /api/cases/:id/hospital-recommendation` | | Dispeçer ve atanan sağlık personeli. En yakın uygun hastane ve ikinci seçenek |
+| `GET /api/cases/:id/recommendation` | | Yalnız dispeçer. Boş ekipler için en iyi 3 öneri, gerekçe ve çift sevk önerisi (tahmin), karar desteği cümlesi (`decisionSupport`, `decisionSupportCode`) |
+| `GET /api/cases/:id/hospital-recommendation` | | Dispeçer ve birincil ekibin sağlık personeli. En yakın uygun hastane ve ikinci seçenek, karar desteği cümlesi |
 | `POST /api/cases/:id/vitals` | `{respiratoryRate?, spo2?, oxygen?, systolicBp?, pulse?, consciousness?, temperature?, patientGroup?, checklist?, notes?}` | Atanan (birincil ekip) sağlık personeli. Kısmi gönderim serbest, en az bir alan gerekir |
 | `POST /api/cases/:id/priority` | `{priority, reason}` | Dispeçer önceliği değiştirir. `reason` 1–280 karakter zorunlu, denetim kaydına yazılır |
 | `POST /api/cases/:id/history/search` | `{firstName, lastName}` | Atanan sağlık personeli. Yalnız demo kimlikli adaylar döner, tıbbi veri yok |
@@ -83,7 +86,7 @@ Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 | `POST /api/cases/:id/medical-id` | `{medicalId, consent:true}` veya `{consent:false}` | Vaka sahibi hasta, kapanmamış vakaya tıbbi kimlik ekler veya onayı geri çekip saklanan veriyi siler. Denetime yazılır (veri yazılmaz) |
 | `POST /api/demo/simulation` | `{caseId, action: start\|stop, speed?: 1..20}` | Dispeçer: sunucu tarafı hareket simülatörünü başlatır veya durdurur. `DEMO_SIMULATION=0` ise 403 |
 | `GET /api/prepositioning?hour=0..23` | | Dispeçer: saat başına beklenen talep ve boş ekipler için ön konumlandırma önerisi (tahmin, karar desteği) |
-| `POST /api/hospitals/me/capabilities` | `{capabilities?: {cardiology: bool, …}, load?}` | Hastane aktörü kendi tesisinin yetkinlik ve yoğunluk durumunu günceller, veritabanında saklanır |
+| `POST /api/hospitals/me/capabilities` | `{capabilities?: {cardiology: bool, …}, load?}` | Hastane aktörü kendi tesisinin yetkinlik ve yoğunluk durumunu günceller, veritabanında saklanır. Yanıtta çevrilmiş `capabilityLabels` ve `loadLabel` |
 | `/api/events` | WebSocket | İlk mesajda demo oturumu doğrulanır |
 
 ## Dil seçimi ve yerelleştirme
@@ -106,9 +109,11 @@ Her çevrilen metnin yanında makine okunabilir kod bulunur, böylece arayüz ke
 | Ön konumlandırma | `label` + `labelCode` (`prepos.label`), `note` + `noteCode` (`prepos.note`), ilçe adları (`prepos.district.<id>`), öneride `reason` + `reasonCode` (`prepos.reason`) + `reasonParams` |
 | Demo geçmişi | `label` + `labelCode`, `message` + `messageCode` (`history.none|several|single`), girdilerde `codes` |
 | SMS | `text` (makine kodu, dilden bağımsız), `humanText` + `humanTextCode`; aile SMS'inde `smsText` + `smsTextCode` + `smsTextParams` |
+| Harita | işaretçide `label` + `labelCode` + `labelParams` (`marker.*`), katmanlarda `label`, `profileLabel`, `availabilityLabel`, `statusLabel`, `capabilityLabels`, `loadLabel`, `openLabel` |
+| Dürüstlük etiketleri | senaryoda `labels.{decisionSupport, fictional, simulation, estimate, routeEstimate}` = `{text, textCode}`, önerilerde `decisionSupport` + `decisionSupportCode`, vaka `simulation.label` + `labelCode`, hastaya `locationSharingEnded` |
 | Hata iletileri | `error.message` + `messageKey` + `params` |
 
-Fixture kimlikleri (`brigade-1`, `hospital-1`, `aed-1` …) hiçbir dilde değişmez, yalnız `label`, `locationText` ve `hoursText` çevrilir. Veritabanında saklanan metin yoktur: gerekçeler ve mesaj metinleri okuma sırasında kayıtlı cevaplardan ve ön ayar kimliklerinden üretilir, şema değişikliği gerekmez.
+Türkmence ve Rusça metinlerde ondalık ayırıcı virgüldür (`0,67 çagyryş`, `8,2 km`), İngilizcede noktadır. `…Params` içindeki sayılar her zaman JSON sayısıdır. Fixture kimlikleri (`brigade-1`, `hospital-1`, `aed-1` …) hiçbir dilde değişmez, yalnız `label`, `locationText` ve `hoursText` çevrilir. Kimlikler kullanıcıya gösterilen cümlelere girmez: ekip gerekçesi `Demo brigada 1 · Janlandyryş — 8 min, profil gabat gelýär` biçimindedir. Veritabanında saklanan metin yoktur: gerekçeler ve mesaj metinleri okuma sırasında kayıtlı cevaplardan ve ön ayar kimliklerinden üretilir, şema değişikliği gerekmez.
 
 ## Sahne senaryosu
 
@@ -117,18 +122,25 @@ Fixture kimlikleri (`brigade-1`, `hospital-1`, `aed-1` …) hiçbir dilde deği�
 ```json
 {
   "stageLocation": {"lat": 37.938, "lng": 58.395},
+  "map": {"center": [37.9425, 58.3875], "zoom": 12, "bounds": [[37.8915, 58.3365], [37.9935, 58.4385]]},
+  "synthetic": true,
+  "labels": {"decisionSupport": {"text": "Diňe karar goldawy: …", "textCode": "label.decision_support"},
+    "fictional": {"text": "Toslama demo maglumatlary", "textCode": "label.fictional"}, "simulation": {"…": "…"},
+    "estimate": {"…": "…"}, "routeEstimate": {"…": "…"}},
   "defaultLanguage": "tk", "languages": ["tk", "ru", "en"],
   "actors": {"patient": "patient-1", "volunteerCpr": "volunteer-1", "volunteerAed": "volunteer-2",
     "dispatcher": "dispatcher-1", "driver": "driver-1", "medic": "medic-1", "hospital": "hospital-1"},
   "brigadeId": "brigade-1",
   "triageAnswers": {"category": "heart", "conscious": "no", "breathing": "no", "redFlag": "unknown"},
   "expected": {"priority": "P1", "suspectedArrest": true, "aedRunner": "volunteer-2", "aedId": "aed-1",
-    "invitees": [{"actorId": "volunteer-1", "distanceM": 420}, "…"]},
+    "invitees": [{"actorId": "volunteer-1", "distanceM": 420}, "…"], "news2": {"total": 8, "risk": "high"}},
+  "vitals": {"respiratoryRate": 26, "spo2": 90, "oxygen": true, "systolicBp": 120, "pulse": 88, "consciousness": "A", "temperature": 37},
   "simulation": {"recommendedSpeed": 3, "speedRange": [1, 20], "targetSeconds": 180,
     "secondsAtSpeed1": {"volunteers": [{"actorId": "volunteer-1", "seconds": 216}, "…"], "ambulance": 499},
     "secondsAtRecommendedSpeed": {"volunteers": [{"actorId": "volunteer-1", "seconds": 72}, "…"], "ambulance": 166},
     "volunteersArriveBeforeAmbulance": true},
-  "medicalId": {"actorId": "patient-1", "synthetic": true, "data": {"bloodType": "A+", "…": "…"}, "qrPayload": "AM1:…"},
+  "medicalId": {"actorId": "patient-1", "synthetic": true,
+    "data": {"bloodType": "A+", "allergies": ["Penisillin"], "chronicConditions": ["Gipertoniýa"], "…": "…"}, "qrPayload": "AM1:…"},
   "prepositioning": {"suggestedHour": 13, "suggestedMoves": 4},
   "history": {"firstName": "Mergen", "lastName": "Demoýew", "demoId": "DEMO-001",
     "entryIds": ["DEMO-001/1", "DEMO-001/2", "DEMO-001/3"]}
@@ -137,13 +149,13 @@ Fixture kimlikleri (`brigade-1`, `hospital-1`, `aed-1` …) hiçbir dilde deği�
 
 Sahne konumunda (`STAGE_LOCATION`, `backend/src/model.ts`) `volunteer-1` 420 m, `volunteer-4` 500 m, `volunteer-2` 600 m, `volunteer-3` 700 m uzaktadır. `volunteer-7` 770 m ile geçerli ama dördüncüden uzaktır, `volunteer-5` (sertifika süresi dolmuş), `volunteer-6` (doğrulanmamış), `volunteer-8` ve `volunteer-9` (800 m dışında) çağrılmaz. `volunteer-2` açık `aed-1` (7/24) üzerinden yaklaşık 600 m yürür (yaklaşık 5 dk), en yakın ekip yaklaşık 8 dk uzaktadır, bu yüzden ikinci kabul eden AED görevlisi olur.
 
-`simulation` bölümü sahne için hareket simülatörü planıdır. Hız 1'de (gerçek zaman) ilk gönüllü yaklaşık 216 sn (3,6 dk), `volunteer-4` 257 sn, AED koşucusu `volunteer-2` AED üzerinden 316 sn, `volunteer-3` 360 sn sonra varır. `brigade-1` (reanimation, P1, 4,62 km düz çizgi, 33,3 km/s düz çizgi hızı) 499 sn (8,3 dk) sonra varır. Tüm hareketler aynı `speed` katsayısıyla ölçeklendiği için sıralama hiçbir hızda değişmez: gönüllüler ambulanstan önce varır. Yaklaşık 3 dakikalık sahne için `recommendedSpeed = round(499 / 180) = 3`: gönüllüler 72–120 sn, ambulans 166 sn içinde varır (ilk CPR'ın başlamasından ambulansa yaklaşık 94 sn). Simülasyonu ekibi gönderdikten (`dispatch`) sonra başlatın, çünkü ambulans yalnız atanmış vakada hareket eder. `medicalId` bölümü hastanın kurgusal tıbbi kimliğini ve QR çıkartmasının tam yükünü verir (aynı veriyi `POST /api/medical-id/qr` de üretir). `prepositioning.suggestedHour`, tüm ekipler boşken en çok taşıma önerisi çıkan saattir.
+`simulation` bölümü sahne için hareket simülatörü planıdır. Hız 1'de (gerçek zaman) ilk gönüllü yaklaşık 216 sn (3,6 dk), `volunteer-4` 257 sn, AED koşucusu `volunteer-2` AED üzerinden 316 sn, `volunteer-3` 360 sn sonra varır. `brigade-1` (reanimation, P1, 4,62 km düz çizgi, 33,3 km/s düz çizgi hızı) 499 sn (8,3 dk) sonra varır. Tüm hareketler aynı `speed` katsayısıyla ölçeklendiği için sıralama hiçbir hızda değişmez: gönüllüler ambulanstan önce varır. Yaklaşık 3 dakikalık sahne için `recommendedSpeed = round(499 / 180) = 3`: gönüllüler 72–120 sn, ambulans 166 sn içinde varır (ilk CPR'ın başlamasından ambulansa yaklaşık 94 sn). Simülasyonu ekibi gönderdikten (`dispatch`) sonra başlatın, çünkü ambulans yalnız atanmış vakada hareket eder. `medicalId` bölümü hastanın kurgusal tıbbi kimliğini (Türkmence, `DEMO-001` kaydıyla uyumlu) ve QR çıkartmasının tam yükünü verir (aynı veriyi `POST /api/medical-id/qr` de üretir). `vitals` demo adımı 9'un ölçüm gövdesidir: solunum 26 (3), SpO2 90 (3), oksijen (2), diğerleri normal, NEWS2 = 8, yüksek risk (`expected.news2` hesaplanır, sabit yazılmaz). `map` açılış harita görünümüdür: sahne, ekip üsleri, hastaneler ve AED noktaları %10 kenar payıyla `bounds` içindedir, `zoom` 1024x640 pencere içindir (Leaflet'te `fitBounds(map.bounds)` önerilir). `labels` her ekranın göstermesi gereken karar desteği, kurgusal veri, simülasyon ve tahmin etiketleridir (kural 6.6, 8.4, 6.5). `prepositioning.suggestedHour`, tüm ekipler boşken en çok taşıma önerisi çıkan saattir.
 
 ## Vaka komutları
 
 Vaka aşamaları `open → dispatched → pre_alerted → ready → closed`. İlk gönüllü CPR, ikinci AED görevini alır. Farklı iki gönüllü hesabını kullanın. Gönüllü kabulü çağrının aşamasını değiştirmez. Demoda beş ekip vardır (`brigade-1` reanimation, `brigade-2` general, `brigade-3` cardiology, `brigade-4` trauma, `brigade-5` pediatric). ICU yetkinliğine sahip hastane `hospital-1`.
 
-Kabul için çağrı gönüllülere açık olmalı, gönüllünün başka aktif görevi olmamalı ve pozisyonlardan biri boş olmalıdır. Kabulü tekrarlayan aynı gönüllü kendi mevcut görev görünümünü alır. Ekip açık veya atanmış vakaya atanır ve bir aktif vaka taşıyabilir. Vaka başına en çok iki ekip atanır (çift sevk). İlk ekip birincil ekiptir (`brigadeId`), ikincisinin ambulans işaretçisi `ambulance2` olur. Klinik yazma işlemlerini yalnız birincil ekibin sağlık personeli yapar. Sağlık personeli atama sonrasında ön bildirim gönderir. Sadece bildirimin gönderildiği hastane hazır komutunu verebilir. Dispeçer hazır durumundaki vakayı kapatabilir.
+Kabul için çağrı gönüllülere açık olmalı (hastane hazır değil, ekip `handover` demedi), gönüllünün başka aktif görevi olmamalı ve pozisyonlardan biri boş olmalıdır. Kabulü tekrarlayan aynı gönüllü kendi mevcut görev görünümünü alır. Ekip açık veya atanmış vakaya atanır ve bir aktif vaka taşıyabilir. Vaka başına en çok iki ekip atanır (çift sevk). İlk ekip birincil ekiptir (`brigadeId`), ikincisinin ambulans işaretçisi `ambulance2` olur. Klinik yazma işlemlerini yalnız birincil ekibin sağlık personeli yapar. Sağlık personeli atama sonrasında ön bildirim gönderir. Sadece bildirimin gönderildiği hastane hazır komutunu verebilir. Dispeçer hazır durumundaki vakayı kapatabilir. Kapanmış vakada kapatma `error.already_closed`, hazır, ön bildirim ve atama `error.case_closed` ile reddedilir.
 
 Çağrı oluştururken özgün bir `Idempotency-Key` gönderin. Anahtar 1–128 karakterden oluşur. Harf, rakam ve `._:-` karakterleri kullanılabilir. Yeni çağrı `201`, aynı anahtar ve gövdeyle tekrarlanan çağrı `200` döndürür. Ağ hatasından sonra aynı çağrıyı yeniden göndermek gerekirse aynı anahtar ve gövdeyi kullanın. Yeni bir vaka oluşturmak için yeni anahtar üretin. `locationConsent` ancak açık onaydan sonra `true` gönderilir. Aşağıdaki gövde sahne örneğidir.
 
@@ -173,16 +185,17 @@ Vaka listesi `{"cases":[]}` zarfını kullanır. Detay ve başarılı komutlar d
 | `brigadeId` | Ekip atandığında dispeçer, sürücü (kendi ekibi) ve sağlık personeli (birincil ekip) |
 | `brigadeIds` | Dispeçer ve sağlık personeli. Atanan ekipler, birincil ilk sırada |
 | `suspectedArrest` | Dispeçer, sağlık personeli, hastane. Sütun `cases.suspected_arrest` |
-| `vitals` | Yalnız dispeçer, atanan sağlık personeli ve ön bildirim alan hastane. `{current, patientGroup, updatedAt, news2, history}`. Sürücü, gönüllü ve hasta asla görmez |
+| `vitals` | Yalnız dispeçer, birincil ekibin sağlık personeli ve ön bildirim alan hastane. `{current, patientGroup, updatedAt, news2, history}`. Sürücü, gönüllü, hasta ve ikincil (çift sevk) ekibin sağlık personeli görmez |
 | `priorityReviewSuggested` | Dispeçer. NEWS2 yüksek ve öncelik P1 değilse `true` |
-| `callCard` | Yalnız sağlık personeli. `{checklist, notes}` |
+| `callCard` | Yalnız birincil ekibin sağlık personeli. `{checklist, notes}` |
 | `readiness`, `readinessLabels` | Dispeçer, sağlık personeli, hastane. Kodlar `ecg`, `shock_room`, `trauma_bay`, `pediatric_resus`, `maternity`. `readinessLabels` aynı sırada çevrilmiş etiketlerdir |
 | `hospitalEtaMinutes` | `{minutes, estimate:true}` ambulanstan hastaneye tahmini süre. Hastane vaka konumunu görmez |
-| `history` | Sağlık personeli onaylanan kaydı, hastane yalnız paylaşılan girdileri alır. `label` her zaman "kurgusal demo verisi" etiketidir (`labelCode: "history.label"`, varsayılan dilde `Toslama demo maglumatlary`). Girdilerde kaynak, bölüm, gerekçe ve metin seçilen dile çevrilir, sözlük anahtarları `codes` alanındadır |
+| `history` | Birincil ekibin sağlık personeli onaylanan kaydı, hastane yalnız paylaşılan girdileri alır. İkincil ekip almaz. `label` her zaman "kurgusal demo verisi" etiketidir (`labelCode: "history.label"`, varsayılan dilde `Toslama demo maglumatlary`). Girdilerde kaynak, bölüm, gerekçe ve metin seçilen dile çevrilir, sözlük anahtarları `codes` alanındadır |
 | `hospitalId` | Ön bildirim gönderildiğinde dispeçer, sağlık personeli ve ilgili hastane |
-| `location` | Vaka kapanana kadar hasta, gönüllü, dispeçer, sürücü ve sağlık personeli |
-| `responders` | Vaka kapanana kadar hasta, dispeçer ve sağlık personeli bütün aktif işaretçileri, sürücü yalnız ambulans işaretçisini alır. Her işaretçi `{responder, lat, lng}` içerir. İşaretçi türleri `ambulance`, `ambulance2` (ikinci ekip), `cpr`, `aed`. Sürücü kendi ekibinin işaretçisini (`ambulance` veya `ambulance2`) alır. |
-| `volunteer` | Gönüllü için `{state:"invited",distanceM,distance:"420 m"}`, `{state:"assigned",assignment:"cpr"\|"aed",status,events}` veya üç kabulden sonra `{state:"released",message}`. Her `volunteer` görünümünde ayrıca `instruction`, `instructionCode`, `instructionParams` (davet, CPR veya AED görev metni) bulunur. Serbest bırakılan gönüllüde `message` ve `messageCode`. AED görevinde `aedId` ve `aed` (çevrilmiş etiket, konum metni, saatler) bulunur |
+| `location` | Vaka kapanana kadar hasta, davetli veya atanmış gönüllü (serbest bırakılan almaz), dispeçer, sürücü ve sağlık personeli |
+| `responders` | Vaka kapanana kadar canlı işaretçiler (aşağıda "Harita"). Hasta, dispeçer ve sağlık personeli hepsini, sürücü yalnız kendi ekibinin ambulansını (`ambulance` veya `ambulance2`), atanmış gönüllü yalnız kendi işaretçisini (rota kendi AED'si üzerinden) alır. Davetli gönüllü ve hastane almaz. İşaretçiler kimlik taşımaz |
+| `locationSharingEnded` | Yalnız hasta, vaka kapandığında: `{text, textCode}` (`patient.location_stopped`, "Çagyryş ýapyldy. Ýerleşişiňiz indi paýlaşylmaýar.") |
+| `volunteer` | Gönüllü için `{state:"invited",distanceM,distance:"420 m"}`, `{state:"assigned",assignment:"cpr"\|"aed",status,events}` veya üç kabulden, hastane hazır olduktan ya da ekip devrinden sonra `{state:"released",message}`. Açık vakada `instruction`, `instructionCode`, `instructionParams` (davet, CPR veya AED görev metni) bulunur, kapanmış vakada görev metni kalkar ve `debrief` gelir. Serbest bırakılan gönüllüde `message` ve `messageCode`. AED görevinde `aedId` ve `aed` (çevrilmiş etiket, konum metni, saatler) bulunur |
 | `suspectedArrest`, `triageReason`, `triageReasonCode`, `triageReasonFactors`, `source`, `cantSpeak`, `medicalIdConsent` | Hasta, dispeçer, sağlık personeli. `triageReason` kayıtlı cevaplardan seçilen dilde yeniden üretilir |
 | `triage` | Cevaplar `{conscious, breathing, redFlag}`. Dispeçer ve sağlık personeli |
 | `worsened`, `worsenedAt` | Hasta, dispeçer, sağlık personeli |
@@ -190,8 +203,8 @@ Vaka listesi `{"cases":[]}` zarfını kullanır. Detay ve başarılı komutlar d
 | `crewStatus` | Hasta, dispeçer, sürücü, sağlık personeli |
 | `medicalIdAttached` | Hasta ve dispeçer (her zaman), sağlık personeli ve hastane (veri varsa). Gönüllü ve sürücü asla |
 | `medicalId` | Vaka sahibi hasta, birincil ekibin sağlık personeli, ön bildirim hedefi hastane (kapanmamış vakada). Dispeçer, gönüllü, sürücü asla |
-| `simulation` | `{running, speed}`. Hasta, dispeçer, sağlık personeli. Simülatör kullanıldıysa görünür, arayüz "simülasyon" etiketi koymalıdır |
-| `volunteers` | Dispeçer ve sağlık personeli: `{role, status, events, aedId?}`. `actorId` yalnız dispeçerde |
+| `simulation` | `{running, speed, label, labelCode}`. Hasta, dispeçer, sağlık personeli, kapanmamış vakada. Simülatör kullanıldıysa görünür, arayüz `label` metnini ("Simulýasiýa: ýerleşişler hasaplanyp çykarylýar, hakyky GPS däl.") göstermelidir (kural 8.4) |
+| `volunteers` | Dispeçer ve sağlık personeli: `{markerId, ordinal, role, status, events, aedId?}`, kabul sırasıyla. `markerId` işaretçiyle aynıdır (`cpr-1`, `aed-2`). `actorId` yalnız dispeçerde |
 | `invitations` | Yalnız dispeçer: `{actorId, rank, distanceM, status}` |
 | `volunteerSupport` | Yalnız hasta: `{count, stage, text, textCode}`. Gönüllü kimliği yok |
 | `debrief` | Kapanmış vakada atanan gönüllü: `{thanks, thanksCode, wellbeing, supportContact, supportContactCode}` |
@@ -199,7 +212,7 @@ Vaka listesi `{"cases":[]}` zarfını kullanır. Detay ve başarılı komutlar d
 
 `category` değerleri `heart`, `trauma`, `child`, `pregnancy`, `other`. `priority` değerleri `P1`, `P2`, `P3`. Hasta kendi vakalarını, ekip atandığı vakaları ve hastane kendisine bildirilen vakaları alır. Gönüllü davet için uygun olduğu vakaları ve kendi görevlerini alır. Dispeçer bütün demo vakalarını görür.
 
-`GET /api/roster`, `brigades`, `hospitals` ve `aeds` dizilerini döndürür. Dispeçere üç kaynak türü de açıktır. Sağlık personeli hastaneleri ve gönüllü AED noktalarını alır. Role kapalı diziler boştur. Her kaynakta `id`, `label` (seçilen dilde, `id` değişmez) ve `location` bulunur. Ekipte ayrıca `profileLabel`, AED'de çevrilmiş `locationText` ve `hoursText` vardır. Ekipte ayrıca `profile` (`reanimation`, `cardiology`, `trauma`, `pediatric`, `general`), `crew` ve dispeçer için `availability` (`free`/`busy`), hastanede `capabilities` (`cardiology`, `stroke`, `trauma`, `pediatrics`, `maternity`, `icu`, `general`) ve `load` (`normal`/`busy`/`full`) vardır. Hastane aktörü yalnız kendi tesisini alır.
+`GET /api/roster`, `brigades`, `hospitals` ve `aeds` dizilerini döndürür. Hastanelerde çevrilmiş `capabilityLabels` ve `loadLabel` de vardır. Dispeçere üç kaynak türü de açıktır. Sağlık personeli hastaneleri ve gönüllü AED noktalarını alır. Role kapalı diziler boştur. Her kaynakta `id`, `label` (seçilen dilde, `id` değişmez) ve `location` bulunur. Ekipte ayrıca `profileLabel`, AED'de çevrilmiş `locationText` ve `hoursText` vardır. Ekipte ayrıca `profile` (`reanimation`, `cardiology`, `trauma`, `pediatric`, `general`), `crew` ve dispeçer için `availability` (`free`/`busy`), hastanede `capabilities` (`cardiology`, `stroke`, `trauma`, `pediatrics`, `maternity`, `icu`, `general`) ve `load` (`normal`/`busy`/`full`) vardır. Hastane aktörü yalnız kendi tesisini alır.
 
 ## QR Tıbbi Kimlik
 
@@ -229,16 +242,16 @@ Doğrulama sıkıdır, bilinmeyen alan `400` döner. `bloodType`: `A+`, `A-`, `B
 
 `POST /api/demo/simulation` `{caseId, action: "start"|"stop", speed?: 1..20}` (yalnız dispeçer, `speed` varsayılanı 1, `DEMO_SIMULATION=0` ise 403, kapalı vaka `409`) yanıtı `{caseId, running, speed}`. Simülatörün kendi yazmaları (tick) varsayılan dil `tk` ile çalışır, metin üretmez. Çalışırken sunucu her saniye (`tickMs`) tek yazma işleminde şunları yapar: birincil (ve ikincil) ambulans vakadaki hasta konumuna ekip tahmini hızıyla (P1 45, diğerleri 35 km/s, tahminle tutarlı olması için yol katsayısı 1,35'e bölünür, düz çizgi) × `speed` yaklaşır. Kabul eden gönüllüler 7 km/s × `speed` ile gider. AED koşucusu gönüllü → AED → hasta rotasını izler. Durumlar mevcut uç mantığıyla otomatik yazılır: gönüllü `en_route`, CPR için `arrived` ve `cpr_started`, AED koşucusu için `aed_picked` (AED'ye ulaşınca) ve `aed_arrived`, ekip için `en_route` ve `arrived`. Varışta konum hedefe oturur, hedef aşılmaz.
 
-Simülasyon; herkes vardığında, vaka kapandığında veya iptal edildiğinde, `POST /api/demo/reset` ile ve uygulama `close()` edildiğinde kendiliğinden durur. Tick hatası yalnız o vakanın simülasyonunu durdurur ve günlüğe yazılır. Başlat ve durdur denetime (`simulation_start`, `simulation_stop`) yazılır, konum tickleri yazılmaz. Vaka görünümünde hasta, dispeçer ve sağlık personeli `simulation: {running, speed}` alır, arayüz bunu "simülasyon" olarak etiketlemelidir (kural 8.4). Konumlar simüle edilmiş olduğu için ilgili vakada gerçek konum bildirimi yerine geçmez. `createApp({ simulation: { tickMs, timeScale } })` seçenekleri testlerde hızlandırma içindir (varsayılan 1000 ms ve 1).
+Simülasyon; herkes vardığında, vaka kapandığında veya iptal edildiğinde, `POST /api/demo/reset` ile ve uygulama `close()` edildiğinde kendiliğinden durur. Kapanan vakanın simülasyon kaydı bellekten silinir. `POST /api/demo/reset` yalnız dispeçere açıktır, başka rol 403 alır ve çalışan simülasyonlar etkilenmez. Tick hatası yalnız o vakanın simülasyonunu durdurur ve günlüğe yazılır. Başlat ve durdur denetime (`simulation_start`, `simulation_stop`) yazılır, konum tickleri yazılmaz. Vaka görünümünde hasta, dispeçer ve sağlık personeli `simulation: {running, speed}` alır, arayüz bunu "simülasyon" olarak etiketlemelidir (kural 8.4). Konumlar simüle edilmiş olduğu için ilgili vakada gerçek konum bildirimi yerine geçmez. `createApp({ simulation: { tickMs, timeScale } })` seçenekleri testlerde hızlandırma içindir (varsayılan 1000 ms ve 1).
 
 ## Ön konumlandırma önerisi
 
-`GET /api/prepositioning?hour=0..23` (yalnız dispeçer, `hour` yoksa Asia/Ashgabat saati, geçersiz değer `400`). Veri kaynağı sabit tohumdan üretilen **sentetik** 300 geçmiş çağrıdır (6 kurgusal ilçe, saat ve kategoriye göre). Canlı analitiğe karışmaz. Yanıt: `hour`, `window` (saat ± 1), `estimate: true`, `synthetic: true`, `label`, `coverageKm` (3), `freeBrigades`, `demand` (ilçe başına `windowCalls`, `expectedCallsPerHour`, `covered`, `coveredBy?`), `suggestions` (`brigadeId`, `districtId`, `from`, `to`, `distanceKm`, `estimatedMinutes`, `reason`, `reasonCode`, `reasonParams`), `labelCode`, `noteCode`, `uncoveredDistricts`, `unusedBrigades`. Algoritma açgözlüdür: ilçeler talebe göre sıralanır, 3 km içinde boş ekip olan ilçe kapalı sayılır ve o ekip yerinde kalır, değilse en yakın boş ekip önerilir. Yalnız boş (kapanmamış vakası olmayan) ekipler kullanılır. Hiçbir ekip otomatik hareket etmez, karar dispeçerindir.
+`GET /api/prepositioning?hour=0..23` (yalnız dispeçer, `hour` yoksa Asia/Ashgabat saati, geçersiz değer `400`). Veri kaynağı sabit tohumdan üretilen **sentetik** 300 geçmiş çağrıdır (6 kurgusal ilçe, saat ve kategoriye göre). Canlı analitiğe karışmaz. Yanıt: `hour`, `window` (saat ± 1), `estimate: true`, `synthetic: true`, `label`, `coverageKm` (3), `freeBrigades`, `demand` (ilçe başına `windowCalls`, `expectedCallsPerHour`, `covered`, `coveredBy?`), `suggestions` (`brigadeId`, `districtId`, `from`, `to`, `distanceKm`, `estimatedMinutes`, `reason`, `reasonCode`, `reasonParams`), `labelCode`, `noteCode`, `uncoveredDistricts`, `unusedBrigades`. `estimatedMinutes` tam dakikadır ve acil olmayan sürüş hızıyla (35 km/s, yol katsayısı 1,35) hesaplanır. Algoritma açgözlüdür: ilçeler talebe göre sıralanır, 3 km içinde boş ekip olan ilçe kapalı sayılır ve o ekip yerinde kalır, değilse en yakın boş ekip önerilir. Yalnız boş (kapanmamış vakası olmayan) ekipler kullanılır. Hiçbir ekip otomatik hareket etmez, karar dispeçerindir.
 
 ## Klinik ve sevk kuralları
 
 - **Ekip önerisi:** gerekli profil `suspectedArrest` → reanimation, heart → cardiology, trauma → trauma, child → pediatric, diğer → general. Tahmini süre = kuş uçuşu × 1,35, P1 için 45 km/s, diğerleri için 35 km/s (her zaman `estimate`). Puan = süre + uyumsuzluk cezası (tam eşleşme 0, uzmanlık gereken vakada general 4, diğer 8). Yalnız boş ekipler, en iyi 3. P1 vakada doğru profildeki ekip en yakın ekipten 5 dakikadan fazla yavaşsa `dualDispatch.suggested=true`. Sistem kendi başına atama yapmaz.
-- **Gerekçe alanları:** her ekip seçeneğinde `reason` (seçilen dilde), `reasonCode` (`rec.brigade.reason`) ve `reasonParams` (`id`, `profile` kodu, `minutes`, `why` sözlük anahtarı), `profileLabel` bulunur. `dualDispatch` için `reason`, `reasonCode` (`rec.dual.single` veya `rec.dual.both`), `reasonParams`. Hastane seçeneklerinde `reason`, `reasonCode` (`rec.hospital.reason` veya `.busy`) ve `reasonParams` (`capability` kodu dahil) bulunur.
+- **Gerekçe alanları:** her ekip seçeneğinde `reason` (seçilen dilde, ör. `Demo brigada 1 · Janlandyryş — 8 min, profil gabat gelýär`), `reasonCode` (`rec.brigade.reason`) ve `reasonParams` (`id`, `label` çevrilmiş ekip adı, `profile` kodu, `minutes`, `why` sözlük anahtarı), `profileLabel` bulunur. `dualDispatch` için `reason`, `reasonCode` (`rec.dual.single` veya `rec.dual.both`), `reasonParams` (`exact`, `exactLabel`, `gap`, `nearest`, `nearestLabel`). Her iki öneri yanıtında `decisionSupport` + `decisionSupportCode` (kural 6.6). Hastane seçeneklerinde `reason`, `reasonCode` (`rec.hospital.reason` veya `.busy`) ve `reasonParams` (`capability` kodu dahil) bulunur.
 - **Hastane önerisi:** gerekli yetkinlik arrest → icu, heart → cardiology, trauma → trauma, child → pediatrics, pregnancy → maternity, diğer → general. Yetkinliği olmayan veya `full` hastane atlanır, `busy` +5 dk ekler. `recommended` ve `runnerUp` döner, ikisi de `null` olabilir.
 - **NEWS2:** RCP standardı, SpO2 ölçek 1. Risk: toplam 0–4 `low` (tek parametre 3 ise `low-medium`), 5–6 `medium`, 7+ `high`. Hiç parametre yoksa `risk:null`. `patientGroup` verilmezse kategoriden türetilir (child → child, pregnancy → pregnant). Uygulanabilir sonuçta `riskLabel` (çevrilmiş risk) bulunur. Çocuk ve gebelikte `news2 = {applicable:false, notApplicable:true, reason, reasonCode}` (`news2.na.child` veya `news2.na.pregnant`). Aralıklar: `respiratoryRate` 0–80, `spo2` 50–100, `systolicBp` 30–300, `pulse` 20–300, `temperature` 25–45, `consciousness` A/C/V/P/U, `oxygen` boolean. `checklist` en çok 20 madde (boolean), `notes` en çok 1000 karakter. Her gönderim zaman damgalı geçmişe eklenir, `current` alan alan en son değerlerdir.
 - **Demo hastane geçmişi (kurgusal veri):** `search` sonucu `result: none|single|several`. Birden çok eşleşmede `candidates` boş döner ve sağlık personeli hasta demo kimliğini sorup `confirm` çağırır (örnek: `DEMO-001` Mergen Demoýew, 12 Ekim 2026, Demo Hospital A, cardiology, planlı kontrol; `Selbi Meredowa` iki kayıtla çoklu eşleşme dalını verir). Ad aramasında aksan duyarsızdır. Bu adım diğer akışları engellemez.
@@ -267,11 +280,40 @@ Tarayıcıdaki WebSocket bağlantısı açılmadan kesiliyorsa önce Vite proxy 
 
 ## Harita
 
-Haritada yalnız yetkili görünümdeki koordinatları kullanın. `lat` ve `lng` ondalık dereceyle WGS84 koordinatlarıdır. Leaflet'e `[lat, lng]` sırasıyla aktarılır. Konum kayıtlarından gerçek rota veya doğrulanmış varış tahmini çıkarmayın. Vaka kapanınca backend konum görünümünü kaldırır ve istemci eski işaretçileri temizler.
+Haritada yalnız yetkili görünümdeki koordinatları kullanın. `lat` ve `lng` ondalık dereceyle WGS84 koordinatlarıdır. Dizi biçimindeki her koordinat (`route`, `bounds`, `center`, katman `position`) Leaflet sırasıyla `[lat, lng]` olup 6 basamağa yuvarlanır. Vaka kapanınca backend konum ve işaretçileri kaldırır, istemci eski işaretçileri temizler.
+
+**Açılış görünümü.** `GET /api/demo/scenario` içindeki `map: {center, zoom, bounds}` sahneyi, ekip üslerini, hastaneleri ve AED noktalarını kapsar. `map.fitBounds(scenario.map.bounds)` kullanın.
+
+**Canlı işaretçiler (`responders`).** Her işaretçi:
+
+| Alan | Anlam |
+| --- | --- |
+| `responder` | `ambulance`, `ambulance2` (çift sevkte ikinci ekip), `cpr`, `aed` |
+| `lat`, `lng` | Son bildirilen veya simüle edilen konum |
+| `markerId` | Kararlı ve kimliksiz anahtar: `ambulance`, `ambulance2`, `cpr-1`, `aed-2`, `cpr-3` (sayı = kabul sırası) |
+| `label`, `labelCode`, `labelParams` | `Ambulans`, `Ikinji ambulans`, `Meýletinçi 1 · CPR`, `Meýletinçi 2 · AED` |
+| `route` | Kalan düz çizgi ara noktaları: mevcut konum, AED koşucusu için `aed_picked` bildirilene kadar AED, hasta. Varınca boş dizi |
+| `estimate` | Her zaman `true`: rota ve süre tahmindir, navigasyon değildir |
+| `remainingM` | Kalan rota uzunluğu (10 m'ye yuvarlanmış) |
+| `etaSeconds`, `etaMinutes` | Kalan süre. Ambulans P1 45 km/s, diğer 35 km/s (düz mesafe × 1,35, ekip önerisiyle aynı kural), gönüllü 7 km/s. Simülatör aynı hızları kullanır, işaretçi hastaya varınca süre 0 olur. `etaMinutes` öneriyle aynı yuvarlanır (499 sn = 8 dk), varana kadar en az 1 |
+| `arrived` | Varış bildirildi (ekip `arrived`/`handover`, gönüllü `arrived`/`cpr_started`/`aed_arrived`) veya hastaya 25 m içinde (AED koşucusu için AED alınmış olmalı) |
+| `bearing` | Sonraki ara noktaya yön, tam derece (0 kuzey, 90 doğu), işaretçi döndürmek için. Varınca `null` |
+
+Rol kuralları: hasta, dispeçer ve sağlık personeli bütün işaretçileri, sürücü yalnız kendi ambulansını, atanmış gönüllü yalnız kendi işaretçisini (rota kendi AED'si üzerinden) alır. Davetli gönüllü ve hastane işaretçi almaz. İşaretçiler aktör kimliği içermez. Dispeçer ve sağlık personeli `volunteers[]` satırını aynı `markerId` ile işaretçiye bağlar.
+
+**Statik katmanlar.** `GET /api/map/layers` (oturum gerekir) her zaman `{role, synthetic: true, label, labelCode, hour, brigades, hospitals, aeds, volunteers, districts}` döndürür, role kapalı diziler boştur:
+
+| Rol | Katmanlar |
+| --- | --- |
+| Dispeçer | `brigades` (`base`, kapanmamış vakadaysa canlı `position`, `availability` `free`/`busy`, `caseId`), `hospitals` (`capabilities`, `capabilityLabels`, `load`, `loadLabel`), `aeds` (`openNow`, `openLabel`, saatler), `volunteers` (doğrulanmış ve sertifikası geçerli veya vakada olanlar: `markerId` `vol-N`, `label` `Meýletinçi N`, `status` `available`/`on_case`, kimlik yok), `districts` (ilçe merkezi ve o saatin sentetik talebi, `estimate: true`) |
+| Gönüllü | Yalnız `aeds` |
+| Sağlık personeli | Yalnız `hospitals` |
+| Hastane | Yalnız kendi tesisi (`hospitals`) |
+| Hasta, sürücü | Boş katmanlar |
 
 ## REST hataları
 
-REST hata gövdesinin biçimi `{"error":{"code":"NOT_FOUND","message":"Resurs tapylmady.","messageKey":"error.not_found"}}`. `message` seçilen dilde (varsayılan `tk`) üretilir. `messageKey` sözlük anahtarıdır, değişken içeren iletilerde `params` de gelir (örnek `{"field":"category","allowed":"heart, trauma, …"}`). Arayüz akışını HTTP durumuna veya `error.code` alanına bağlayın, kendi sözlüğünüz için `messageKey` ve `params` kullanın. `code` ve HTTP durumu dilden bağımsızdır. Sözlükte olmayan, ek modüllerden gelen iletilerde `messageKey` bulunmayabilir.
+REST hata gövdesinin biçimi `{"error":{"code":"NOT_FOUND","message":"Resurs tapylmady.","messageKey":"error.not_found"}}`. `message` seçilen dilde (varsayılan `tk`) üretilir. `messageKey` sözlük anahtarıdır, değişken içeren iletilerde `params` de gelir (örnek `{"field":"category","allowed":"heart, trauma, …"}`). Arayüz akışını HTTP durumuna veya `error.code` alanına bağlayın, kendi sözlüğünüz için `messageKey` ve `params` kullanın. `code` ve HTTP durumu dilden bağımsızdır. Her hata iletisi sözlükten gelir, `messageKey` her zaman bulunur.
 
 | HTTP durumu | Anlam |
 | --- | --- |
@@ -287,13 +329,13 @@ REST hata gövdesinin biçimi `{"error":{"code":"NOT_FOUND","message":"Resurs ta
 
 ## Saha, gönüllü ve demo işlemleri
 
-**Gönüllü daveti.** Şüpheli arrest vakasında vaka oluşurken davet listesi bir kez hesaplanıp saklanır. Uygun gönüllü: müsait, doğrulanmış, CPR sertifikası geçerli (son gün dahil, Asia/Ashgabat tarihi), vakaya en fazla 800 m. En yakından başlayarak en çok 4 kişi. Birinci kabul `cpr` alır. İkinci kabul, açık bir AED üzerinden (gönüllü → AED → hasta, 7 km/sa) ambulans ETA'sından en az 1 dakika hızlıysa `aed`, değilse ikinci `cpr` olur. Ambulans ETA'sı: ekip atanmışsa son konumundan, atanmamışsa en yakın boş ekip fixture'ından, düz mesafe × 1,35 ve 45 km/sa. En çok 3 kabul. Üçüncü kabulden sonra davetliler `released` görünümü alır. Reddeden gönüllü vakayı artık görmez. `volunteer-status` hasta, dispeçer ve atanan sağlık personeline yansır. Hastaya kimlik gösterilmez.
+**Gönüllü daveti.** Şüpheli arrest vakasında vaka oluşurken davet listesi bir kez hesaplanıp saklanır. Uygun gönüllü: müsait, doğrulanmış, CPR sertifikası geçerli (son gün dahil, Asia/Ashgabat tarihi), vakaya en fazla 800 m. En yakından başlayarak en çok 4 kişi. Birinci kabul `cpr` alır. İkinci kabul, açık bir AED üzerinden (gönüllü → AED → hasta, 7 km/sa) ambulans ETA'sından en az 1 dakika hızlıysa `aed`, değilse ikinci `cpr` olur. Ambulans ETA'sı: ekip atanmışsa son konumundan, atanmamışsa en yakın boş ekip fixture'ından, düz mesafe × 1,35, vakanın önceliğine göre 45 km/sa (P1) veya 35 km/sa (ekip önerisiyle aynı kural). En çok 3 kabul. Üçüncü kabulden, hastane hazır olduktan veya ekip `handover` dedikten sonra yanıt vermemiş davetliler `released` görünümü alır ("Sag boluň. Bu çagyryşa ýeterlik meýletinçi barýar, siz boşadyldyňyz.") ve konumu görmez. Reddeden gönüllü vakayı artık görmez. `volunteer-status` hasta, dispeçer ve atanan sağlık personeline yansır. Hastaya kimlik gösterilmez.
 
 **Çevrimdışı akış.** `POST /api/cases/sms-code` yanıtı `{text, humanText, humanTextCode, number, numberNeedsVerification: true, priority, suspectedArrest, triageReason, triageReasonCode, triageReasonFactors}`. Örnek metin `AM H P1 37.93800,58.39500 C0 B0 R?`. Alanlar: kategori kodu (H heart, T trauma, C child, P pregnancy, O other), öncelik, koordinat, bilinç (`C1` evet, `C0` hayır, `C?` bilinmiyor), nefes (`B1` normal, `B2` zor, `B0` yok, `B?`), kırmızı bayrak (`R1`, `R0`, `R?`). `number` değeri `EMS_SMS_NUMBER` ortam değişkeninden gelir, varsayılan `03` ve doğrulanmalıdır. Ağ dönünce `POST /api/cases/sync` aynı gövdeye ISO 8601 `createdOffline` ekler (gelecekte olamaz). `Idempotency-Key` zorunludur ve vaka `source: sms` ile açılır.
 
 **Hazır mesajlar.** Hasta ön ayarları: `door_open`, `floor_n` (`number` 1–30), `cant_speak`, `alone`, `child_present`. Dispeçer ön ayarları: `help_coming`, `unlock_door`, `which_floor`, `stay_calm`, `start_cpr`. Metinleri seçilen dilde `GET /api/message-presets` verir. Serbest metin yoktur. Gönüllü, sürücü ve hastane mesajları görmez.
 
-**Ekip durumu.** `crew-status` atanan sürücü veya sağlık personelinden gelir. Yetki `cases.ts` içindeki `isAssignedCrew` yardımcısında toplanır.
+**Ekip durumu.** `crew-status` yalnız birincil ekibin sürücüsünden veya sağlık personelinden gelir. İkincil ekip yalnız kendi konumunu (`ambulance2`) paylaşır. Yetki `cases.ts` içindeki `crewLink` (ekip ve vaka bağı) ve `primaryMedic` yardımcılarında toplanır. Durum yalnız ileri gider (`en_route` → `arrived` → `handover`).
 
 **İptal ve sıfırlama.** `cancel` kapanmamış her vakayı `closed` yapar, `cancelled: true` işaretler, ekibi, gönüllüleri ve konumları serbest bırakır. `POST /api/demo/reset` vaka, atama, konum, audit, mesaj ve davet kayıtlarını siler, fixture kayıtlarını yeniden yükler ve boş anlık görüntü yayınlar. Fixture kayıtları her başlangıçta upsert edilir. Çalışma sırasında değiştirilmiş fixture verisi yeniden başlatmada fixture değerine döner.
 

@@ -387,7 +387,8 @@
           {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
-        ]
+        ],
+        "description": "Hastane hazır olduktan veya ekip handover dedikten sonra 409 error.volunteers_released."
       },
       "parameters": [
         {
@@ -872,6 +873,16 @@
               }
             }
           },
+          "201": {
+            "description": "Açılan vaka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseView"
+                }
+              }
+            }
+          },
           "400": {
             "$ref": "#/components/responses/Error400"
           },
@@ -895,16 +906,6 @@
           },
           "500": {
             "$ref": "#/components/responses/Error500"
-          },
-          "201": {
-            "description": "Açılan vaka.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CaseView"
-                }
-              }
-            }
           }
         },
         "requestBody": {
@@ -1035,9 +1036,14 @@
                       "items": {
                         "$ref": "#/components/schemas/AuditEntry"
                       }
+                    },
+                    "truncated": {
+                      "type": "boolean",
+                      "description": "true ise en yeni 1000 kayıt döndü, daha eskiler atlandı."
                     }
                   },
                   "required": [
+                    "truncated",
                     "entries"
                   ]
                 }
@@ -1073,7 +1079,8 @@
           {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
-        ]
+        ],
+        "description": "Yalnız dispeçer. En yeni 1000 kayıt, eskiden yeniye sıralı. caseId tam UUID olmalı (aksi halde 400)."
       }
     },
     "/api/demo/reset": {
@@ -1297,7 +1304,8 @@
           {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
-        ]
+        ],
+        "description": "aed_arrived için önce aed_picked gerekir (409 error.aed_not_picked). Aynı durum tekrarı 200 döner ve denetime yazılmaz."
       },
       "parameters": [
         {
@@ -1616,7 +1624,8 @@
           {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
-        ]
+        ],
+        "description": "Ekip durumu yalnız ileri gider (en_route → arrived → handover): geri adım 409 error.crew_status_order. Aynı durum tekrarı 200 döner ve denetime yazılmaz."
       },
       "parameters": [
         {
@@ -1681,7 +1690,8 @@
                   "reason": {
                     "type": "string",
                     "minLength": 1,
-                    "maxLength": 128
+                    "maxLength": 280,
+                    "description": "Baştaki ve sondaki boşluklar kırpılır, kırpılmış metin 1–280 karakter olmalı (error.cancel_reason)."
                   }
                 },
                 "required": [
@@ -2577,6 +2587,45 @@
           }
         }
       }
+    },
+    "/api/map/layers": {
+      "get": {
+        "operationId": "getMapLayers",
+        "summary": "Role göre harita katmanları",
+        "description": "Dispeçer: ekipler (üs, canlı konum, müsaitlik), hastaneler (yetkinlik, yoğunluk), AED (şu an açık mı), aktif gönüllüler (\"Meýletinçi N\", kimliksiz) ve o saatin ilçe talebi. Gönüllü yalnız AED, sağlık personeli yalnız hastaneler, hastane yalnız kendi tesisi; hasta ve sürücü boş katmanlar alır.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Katmanlar.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MapLayers"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
     }
   },
   "x-websocket": {
@@ -2723,11 +2772,25 @@
               "volunteer-2",
               "volunteer-3",
               "volunteer-4",
+              "volunteer-5",
+              "volunteer-6",
+              "volunteer-7",
+              "volunteer-8",
+              "volunteer-9",
               "dispatcher-1",
               "driver-1",
+              "driver-2",
+              "driver-3",
+              "driver-4",
+              "driver-5",
               "medic-1",
+              "medic-2",
+              "medic-3",
+              "medic-4",
+              "medic-5",
               "hospital-1",
-              "hospital-2"
+              "hospital-2",
+              "hospital-3"
             ]
           },
           "role": {
@@ -2859,7 +2922,8 @@
               "medic": {
                 "type": "string"
               }
-            }
+            },
+            "additionalProperties": false
           },
           "availability": {
             "type": "string",
@@ -2921,6 +2985,17 @@
               "busy",
               "full"
             ]
+          },
+          "capabilityLabels": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "capabilities ile aynı sırada çevrilmiş etiketler."
+          },
+          "loadLabel": {
+            "type": "string",
+            "description": "Çevrilmiş yoğunluk etiketi (load.normal|busy|full)."
           }
         },
         "required": [
@@ -2928,7 +3003,9 @@
           "label",
           "capabilities",
           "location",
-          "load"
+          "load",
+          "capabilityLabels",
+          "loadLabel"
         ]
       },
       "Aed": {
@@ -3092,32 +3169,6 @@
           "hospitalId"
         ]
       },
-      "ResponderPosition": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "responder": {
-            "type": "string",
-            "enum": [
-              "ambulance",
-              "ambulance2",
-              "cpr",
-              "aed"
-            ]
-          },
-          "lat": {
-            "type": "number"
-          },
-          "lng": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "responder",
-          "lat",
-          "lng"
-        ]
-      },
       "VolunteerAssignment": {
         "type": "object",
         "additionalProperties": false,
@@ -3226,8 +3277,9 @@
           "responders": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ResponderPosition"
-            }
+              "$ref": "#/components/schemas/ResponderMarker"
+            },
+            "description": "Hasta, dispeçer ve sağlık personeli tüm işaretçileri; sürücü yalnız kendi ambulansını; atanmış gönüllü yalnız kendisini (kendi AED'si üzerinden rota) alır. Hastane ve davetli gönüllü almaz."
           },
           "brigadeId": {
             "type": "string",
@@ -3391,12 +3443,23 @@
                   "items": {
                     "$ref": "#/components/schemas/StatusEvent"
                   }
+                },
+                "markerId": {
+                  "type": "string",
+                  "description": "responders[].markerId ile aynı numaralandırma (cpr-1, aed-2)."
+                },
+                "ordinal": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Kabul sırası."
                 }
               },
               "required": [
                 "role",
                 "status",
-                "events"
+                "events",
+                "markerId",
+                "ordinal"
               ]
             }
           },
@@ -3495,7 +3558,8 @@
                   true
                 ]
               }
-            }
+            },
+            "additionalProperties": false
           },
           "readiness": {
             "type": "array",
@@ -3530,7 +3594,8 @@
               "notes": {
                 "type": "string"
               }
-            }
+            },
+            "additionalProperties": false
           },
           "history": {
             "$ref": "#/components/schemas/HistoryView"
@@ -3561,6 +3626,24 @@
           },
           "simulation": {
             "$ref": "#/components/schemas/SimulationInfo"
+          },
+          "locationSharingEnded": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "text",
+              "textCode"
+            ],
+            "description": "Yalnız hasta, vaka kapandığında: konum paylaşımı durdu (patient.location_stopped).",
+            "properties": {
+              "text": {
+                "type": "string"
+              },
+              "textCode": {
+                "type": "string",
+                "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
+              }
+            }
           }
         },
         "required": [
@@ -4137,8 +4220,12 @@
             "type": "integer"
           },
           "caseId": {
-            "type": "string",
-            "format": "uuid"
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Hastane yetkinlik değişikliklerinde null."
           },
           "actorId": {
             "type": "string"
@@ -4362,7 +4449,8 @@
         "required": [
           "applicable",
           "notApplicable"
-        ]
+        ],
+        "additionalProperties": false
       },
       "VitalsView": {
         "type": "object",
@@ -4384,20 +4472,55 @@
           "history": {
             "type": "array",
             "items": {
-              "allOf": [
-                {
-                  "$ref": "#/components/schemas/Vitals"
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "at"
+              ],
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "format": "date-time"
                 },
-                {
-                  "type": "object",
-                  "properties": {
-                    "at": {
-                      "type": "string",
-                      "format": "date-time"
-                    }
-                  }
+                "respiratoryRate": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 80
+                },
+                "spo2": {
+                  "type": "number",
+                  "minimum": 50,
+                  "maximum": 100
+                },
+                "oxygen": {
+                  "type": "boolean"
+                },
+                "systolicBp": {
+                  "type": "number",
+                  "minimum": 30,
+                  "maximum": 300
+                },
+                "pulse": {
+                  "type": "number",
+                  "minimum": 20,
+                  "maximum": 300
+                },
+                "consciousness": {
+                  "type": "string",
+                  "enum": [
+                    "A",
+                    "C",
+                    "V",
+                    "P",
+                    "U"
+                  ]
+                },
+                "temperature": {
+                  "type": "number",
+                  "minimum": 25,
+                  "maximum": 45
                 }
-              ]
+              }
             }
           }
         },
@@ -4407,7 +4530,8 @@
           "updatedAt",
           "news2",
           "history"
-        ]
+        ],
+        "additionalProperties": false
       },
       "DemoEntry": {
         "type": "object",
@@ -4457,7 +4581,8 @@
               "text": {
                 "type": "string"
               }
-            }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -4465,7 +4590,8 @@
           "kind",
           "date",
           "source"
-        ]
+        ],
+        "additionalProperties": false
       },
       "HistoryView": {
         "type": "object",
@@ -4505,7 +4631,8 @@
         "required": [
           "label",
           "entries"
-        ]
+        ],
+        "additionalProperties": false
       },
       "BrigadeOption": {
         "type": "object",
@@ -4546,7 +4673,7 @@
           },
           "reason": {
             "type": "string",
-            "example": "brigade-3 Cardiology — 6 min, profile matches"
+            "example": "Demo Brigade 3 · Cardiology — 6 min, profile matches"
           },
           "reasonCode": {
             "type": "string",
@@ -4560,12 +4687,13 @@
                 "number"
               ]
             },
-            "description": "Şablon yer tutucu değerleri."
+            "description": "id, label (çevrilmiş ekip adı), profile (kod), minutes, why (sözlük anahtarı)."
           },
           "profileLabel": {
             "type": "string"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "BrigadeRecommendation": {
         "type": "object",
@@ -4620,11 +4748,29 @@
                     "number"
                   ]
                 },
-                "description": "Şablon yer tutucu değerleri."
+                "description": "rec.dual.both için exact, exactLabel, gap, nearest, nearestLabel."
               }
-            }
+            },
+            "additionalProperties": false
+          },
+          "decisionSupport": {
+            "type": "string",
+            "description": "Kural 6.6: karar desteği cümlesi, seçilen dilde."
+          },
+          "decisionSupportCode": {
+            "type": "string",
+            "description": "label.decision_support"
           }
-        }
+        },
+        "additionalProperties": false,
+        "required": [
+          "estimate",
+          "neededProfile",
+          "options",
+          "dualDispatch",
+          "decisionSupport",
+          "decisionSupportCode"
+        ]
       },
       "HospitalOption": {
         "type": "object",
@@ -4661,7 +4807,8 @@
             },
             "description": "Şablon yer tutucu değerleri."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "HospitalRecommendation": {
         "type": "object",
@@ -4694,8 +4841,25 @@
                 "type": "null"
               }
             ]
+          },
+          "decisionSupport": {
+            "type": "string",
+            "description": "Kural 6.6: karar desteği cümlesi, seçilen dilde."
+          },
+          "decisionSupportCode": {
+            "type": "string",
+            "description": "label.decision_support"
           }
-        }
+        },
+        "additionalProperties": false,
+        "required": [
+          "estimate",
+          "neededCapability",
+          "recommended",
+          "runnerUp",
+          "decisionSupport",
+          "decisionSupportCode"
+        ]
       },
       "CapabilityInput": {
         "type": "object",
@@ -4797,7 +4961,8 @@
                 "lastName": {
                   "type": "string"
                 }
-              }
+              },
+              "additionalProperties": false
             }
           },
           "labelCode": {
@@ -4810,7 +4975,8 @@
             "type": "string",
             "description": "history.none, history.several veya history.single."
           }
-        }
+        },
+        "additionalProperties": false
       },
       "HistoryConfirm": {
         "type": "object",
@@ -4902,13 +5068,15 @@
               "phone": {
                 "type": "string"
               }
-            }
+            },
+            "additionalProperties": false
           },
           "smsUri": {
             "type": "string",
             "description": "sms:<telefon>?body=<metin>"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "MedicalId": {
         "type": "object",
@@ -5045,7 +5213,8 @@
             "type": "string",
             "description": "medid.qr_note"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "SimulationRequest": {
         "type": "object",
@@ -5079,7 +5248,9 @@
         "additionalProperties": false,
         "required": [
           "running",
-          "speed"
+          "speed",
+          "label",
+          "labelCode"
         ],
         "description": "Konumlar simülasyondan geliyor. Arayüz \"simülasyon\" etiketi göstermelidir.",
         "properties": {
@@ -5088,6 +5259,14 @@
           },
           "speed": {
             "type": "number"
+          },
+          "label": {
+            "type": "string",
+            "description": "Kural 8.4 etiketi, seçilen dilde."
+          },
+          "labelCode": {
+            "type": "string",
+            "description": "label.simulation"
           }
         }
       },
@@ -5104,7 +5283,8 @@
           "speed": {
             "type": "number"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "Prepositioning": {
         "type": "object",
@@ -5174,7 +5354,8 @@
                 "suggestedMove": {
                   "type": "boolean"
                 }
-              }
+              },
+              "additionalProperties": false
             }
           },
           "suggestions": {
@@ -5223,7 +5404,8 @@
                   },
                   "description": "district, calls, hour, coverage, brigade, km, minutes."
                 }
-              }
+              },
+              "additionalProperties": false
             }
           },
           "uncoveredDistricts": {
@@ -5249,7 +5431,8 @@
             "type": "string",
             "description": "prepos.note"
           }
-        }
+        },
+        "additionalProperties": false
       },
       "DemoScenario": {
         "type": "object",
@@ -5354,6 +5537,28 @@
               },
               "aedId": {
                 "type": "string"
+              },
+              "news2": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "total",
+                  "risk"
+                ],
+                "properties": {
+                  "total": {
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "risk": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
               }
             },
             "required": [
@@ -5361,7 +5566,8 @@
               "suspectedArrest",
               "invitees",
               "aedRunner",
-              "aedId"
+              "aedId",
+              "news2"
             ]
           },
           "history": {
@@ -5418,7 +5624,8 @@
               "volunteersArriveBeforeAmbulance": {
                 "type": "boolean"
               }
-            }
+            },
+            "additionalProperties": false
           },
           "medicalId": {
             "type": "object",
@@ -5440,7 +5647,8 @@
                 "type": "string",
                 "pattern": "^AM1:[A-Za-z0-9_-]+$"
               }
-            }
+            },
+            "additionalProperties": false
           },
           "prepositioning": {
             "type": "object",
@@ -5454,7 +5662,149 @@
               "suggestedMoves": {
                 "type": "integer"
               }
+            },
+            "additionalProperties": false
+          },
+          "map": {
+            "$ref": "#/components/schemas/MapConfig"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "const": true
+          },
+          "labels": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Her ekranın göstermesi gereken dürüstlük etiketleri (kural 6.6, 8.4, 6.5), istek dilinde.",
+            "required": [
+              "decisionSupport",
+              "fictional",
+              "simulation",
+              "estimate",
+              "routeEstimate"
+            ],
+            "properties": {
+              "decisionSupport": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text",
+                  "textCode"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "textCode": {
+                    "type": "string",
+                    "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
+                  }
+                }
+              },
+              "fictional": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text",
+                  "textCode"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "textCode": {
+                    "type": "string",
+                    "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
+                  }
+                }
+              },
+              "simulation": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text",
+                  "textCode"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "textCode": {
+                    "type": "string",
+                    "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
+                  }
+                }
+              },
+              "estimate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text",
+                  "textCode"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "textCode": {
+                    "type": "string",
+                    "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
+                  }
+                }
+              },
+              "routeEstimate": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "text",
+                  "textCode"
+                ],
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "textCode": {
+                    "type": "string",
+                    "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
+                  }
+                }
+              }
             }
+          },
+          "vitals": {
+            "type": "object",
+            "description": "Demo adımı 9 için POST /api/cases/:id/vitals gövdesi (NEWS2 = 8).",
+            "properties": {
+              "respiratoryRate": {
+                "type": "number"
+              },
+              "spo2": {
+                "type": "number"
+              },
+              "systolicBp": {
+                "type": "number"
+              },
+              "pulse": {
+                "type": "number"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "oxygen": {
+                "type": "boolean"
+              },
+              "consciousness": {
+                "type": "string",
+                "enum": [
+                  "A",
+                  "C",
+                  "V",
+                  "P",
+                  "U"
+                ]
+              }
+            },
+            "additionalProperties": false
           }
         },
         "required": [
@@ -5468,7 +5818,11 @@
           "history",
           "simulation",
           "medicalId",
-          "prepositioning"
+          "prepositioning",
+          "map",
+          "synthetic",
+          "labels",
+          "vitals"
         ]
       },
       "SimulationTimings": {
@@ -5489,7 +5843,8 @@
               "required": [
                 "actorId",
                 "seconds"
-              ]
+              ],
+              "additionalProperties": false
             },
             "description": "Varış süresine göre sıralı davetli gönüllüler (AED koşucusu AED üzerinden)."
           },
@@ -5501,7 +5856,472 @@
         "required": [
           "volunteers",
           "ambulance"
-        ]
+        ],
+        "additionalProperties": false
+      },
+      "LatLng": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 2,
+        "maxItems": 2,
+        "description": "Leaflet sırası: [lat, lng], WGS84 ondalık derece, 6 basamağa yuvarlanmış."
+      },
+      "ResponderMarker": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Canlı harita işaretçisi. Rota düz çizgidir, süreler tahmindir (estimate: true). Kimlik içermez.",
+        "required": [
+          "responder",
+          "lat",
+          "lng",
+          "markerId",
+          "label",
+          "labelCode",
+          "labelParams",
+          "route",
+          "estimate",
+          "remainingM",
+          "etaSeconds",
+          "etaMinutes",
+          "arrived",
+          "bearing"
+        ],
+        "properties": {
+          "responder": {
+            "type": "string",
+            "enum": [
+              "ambulance",
+              "ambulance2",
+              "cpr",
+              "aed"
+            ]
+          },
+          "lat": {
+            "type": "number"
+          },
+          "lng": {
+            "type": "number"
+          },
+          "markerId": {
+            "type": "string",
+            "description": "Kararlı, kimliksiz anahtar: ambulance, ambulance2, cpr-1, aed-2 (sayı kabul sırası).",
+            "examples": [
+              "aed-2"
+            ]
+          },
+          "label": {
+            "type": "string",
+            "examples": [
+              "Meýletinçi 2 · AED"
+            ]
+          },
+          "labelCode": {
+            "type": "string",
+            "description": "marker.ambulance, marker.ambulance2, marker.volunteer.cpr veya marker.volunteer.aed."
+          },
+          "labelParams": {
+            "type": "object",
+            "additionalProperties": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "description": "Şablon yer tutucu değerleri."
+          },
+          "route": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LatLng"
+            },
+            "description": "Kalan ara noktalar: mevcut konum, (AED koşucusu için aed_picked olana kadar AED), hasta. Varınca boş."
+          },
+          "estimate": {
+            "type": "boolean",
+            "const": true
+          },
+          "remainingM": {
+            "type": "integer",
+            "description": "Kalan rota uzunluğu, 10 m'ye yuvarlanmış."
+          },
+          "etaSeconds": {
+            "type": "integer",
+            "description": "Rolün hızıyla kalan süre (ambulans 45/35 km/s ve 1,35 yol katsayısı, gönüllü 7 km/s). Varınca 0."
+          },
+          "etaMinutes": {
+            "type": "integer",
+            "description": "Ekranda gösterilecek tam dakika (öneriyle aynı yuvarlama, varana kadar en az 1)."
+          },
+          "arrived": {
+            "type": "boolean",
+            "description": "Varış bildirildi (ekip arrived/handover, gönüllü arrived/aed_arrived) veya hastaya 25 m içinde."
+          },
+          "bearing": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0,
+            "maximum": 359,
+            "description": "Sonraki ara noktaya yön (0 = kuzey). Varınca null."
+          }
+        }
+      },
+      "MapConfig": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "center",
+          "zoom",
+          "bounds"
+        ],
+        "description": "Açılış harita görünümü: sahne, ekip üsleri, hastaneler ve AED noktaları. Leaflet fitBounds(bounds) önerilir; zoom 1024x640 pencere içindir.",
+        "properties": {
+          "center": {
+            "$ref": "#/components/schemas/LatLng"
+          },
+          "zoom": {
+            "type": "integer",
+            "minimum": 3,
+            "maximum": 18
+          },
+          "bounds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LatLng"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "[[güney, batı], [kuzey, doğu]]"
+          }
+        }
+      },
+      "MapLayers": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Role göre statik harita katmanları. Tüm diziler her zaman vardır (role kapalıysa boş). Gönüllüler yalnız sıra numarasıyla etiketlenir.",
+        "required": [
+          "role",
+          "synthetic",
+          "label",
+          "labelCode",
+          "hour",
+          "brigades",
+          "hospitals",
+          "aeds",
+          "volunteers",
+          "districts"
+        ],
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "volunteer",
+              "dispatcher",
+              "driver",
+              "medic",
+              "hospital"
+            ]
+          },
+          "synthetic": {
+            "type": "boolean",
+            "const": true
+          },
+          "label": {
+            "type": "string",
+            "examples": [
+              "Toslama demo maglumatlary"
+            ]
+          },
+          "labelCode": {
+            "type": "string",
+            "description": "label.fictional"
+          },
+          "hour": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 23,
+            "description": "İlçe talebi katmanının saati (Asia/Ashgabat)."
+          },
+          "brigades": {
+            "type": "array",
+            "description": "Yalnız dispeçer.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "label",
+                "profile",
+                "profileLabel",
+                "base",
+                "position",
+                "availability",
+                "availabilityLabel"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "profile": {
+                  "type": "string",
+                  "enum": [
+                    "reanimation",
+                    "cardiology",
+                    "trauma",
+                    "pediatric",
+                    "general"
+                  ]
+                },
+                "profileLabel": {
+                  "type": "string"
+                },
+                "base": {
+                  "$ref": "#/components/schemas/LatLng"
+                },
+                "position": {
+                  "$ref": "#/components/schemas/LatLng",
+                  "description": "Kapanmamış vakadaysa canlı ambulans konumu, değilse üs."
+                },
+                "availability": {
+                  "type": "string",
+                  "enum": [
+                    "free",
+                    "busy"
+                  ]
+                },
+                "availabilityLabel": {
+                  "type": "string"
+                },
+                "caseId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Yalnız meşgulken."
+                }
+              }
+            }
+          },
+          "hospitals": {
+            "type": "array",
+            "description": "Dispeçer ve sağlık personeli tümünü, hastane yalnız kendi tesisini alır.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "label",
+                "position",
+                "capabilities",
+                "capabilityLabels",
+                "load",
+                "loadLabel"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "position": {
+                  "$ref": "#/components/schemas/LatLng"
+                },
+                "capabilities": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Capability"
+                  }
+                },
+                "capabilityLabels": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "load": {
+                  "$ref": "#/components/schemas/Load"
+                },
+                "loadLabel": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "aeds": {
+            "type": "array",
+            "description": "Dispeçer ve gönüllü.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "label",
+                "location",
+                "locationText",
+                "hours",
+                "hoursText",
+                "position",
+                "openNow",
+                "openLabel"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "location": {
+                  "$ref": "#/components/schemas/Point"
+                },
+                "locationText": {
+                  "type": "string"
+                },
+                "hours": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "open": {
+                      "type": "string"
+                    },
+                    "close": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "open",
+                    "close"
+                  ],
+                  "description": "HH:MM, Asia/Ashgabat saati. open büyükse gece yarısını aşar."
+                },
+                "hoursText": {
+                  "type": "string"
+                },
+                "position": {
+                  "$ref": "#/components/schemas/LatLng"
+                },
+                "openNow": {
+                  "type": "boolean",
+                  "description": "Asia/Ashgabat saatine göre şu an açık mı."
+                },
+                "openLabel": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "volunteers": {
+            "type": "array",
+            "description": "Yalnız dispeçer: doğrulanmış, sertifikası geçerli veya vakada olan gönüllüler. Kimlik yok.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "markerId",
+                "label",
+                "labelCode",
+                "labelParams",
+                "position",
+                "status",
+                "statusLabel"
+              ],
+              "properties": {
+                "markerId": {
+                  "type": "string",
+                  "examples": [
+                    "vol-1"
+                  ]
+                },
+                "label": {
+                  "type": "string",
+                  "examples": [
+                    "Meýletinçi 1"
+                  ]
+                },
+                "labelCode": {
+                  "type": "string",
+                  "description": "map.volunteer"
+                },
+                "labelParams": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number"
+                    ]
+                  },
+                  "description": "Şablon yer tutucu değerleri."
+                },
+                "position": {
+                  "$ref": "#/components/schemas/LatLng"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "available",
+                    "on_case"
+                  ]
+                },
+                "statusLabel": {
+                  "type": "string"
+                },
+                "caseId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Yalnız on_case iken."
+                }
+              }
+            }
+          },
+          "districts": {
+            "type": "array",
+            "description": "Yalnız dispeçer: sentetik geçmişten saat ± 1 penceresinde ilçe talebi (tahmin).",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "districtId",
+                "name",
+                "centroid",
+                "expectedCallsPerHour",
+                "windowCalls",
+                "synthetic",
+                "estimate"
+              ],
+              "properties": {
+                "districtId": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "centroid": {
+                  "$ref": "#/components/schemas/LatLng"
+                },
+                "expectedCallsPerHour": {
+                  "type": "number"
+                },
+                "windowCalls": {
+                  "type": "integer"
+                },
+                "synthetic": {
+                  "type": "boolean",
+                  "const": true
+                },
+                "estimate": {
+                  "type": "boolean",
+                  "const": true
+                }
+              }
+            }
+          }
+        }
       }
     },
     "responses": {

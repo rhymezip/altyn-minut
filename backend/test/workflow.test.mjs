@@ -152,7 +152,9 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
     assert.equal(third.data.volunteer.assignment, 'cpr');
     assert.equal((await getCase(volunteer4)).data.volunteer.state, 'released');
     assert.equal((await action('accept', volunteer4)).status, 409);
-    assert.deepEqual((await getCase(volunteer1)).data.responders.map(item => item.markerId), ['cpr-1'], 'only the own marker');
+    // Both accepts ran concurrently, so volunteer-1 may be first or second: check it sees exactly its own marker.
+    const ownView = (await getCase(volunteer1)).data;
+    assert.deepEqual(ownView.responders.map(item => item.responder), [ownView.volunteer.assignment], 'only the own marker');
 
     const another = await create(secondPatient, 'main', {
       ...payload, category: 'other', conscious: 'yes', breathing: 'normal', redFlag: 'no',

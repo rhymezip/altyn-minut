@@ -189,7 +189,7 @@ say "$(field 'd.note')"
 step '10. Oflaýn: täze çagyryş → SMS kody → tor gelende sinhronlamak → «SMS» belgisi'
 OFFLINE='{"category":"trauma","conscious":"yes","breathing":"difficult","redFlag":"no","location":'"${STAGE}"'}'
 api POST /api/cases/sms-code "$(tok "${P}")" "${OFFLINE}"; expect_status 200
-check 'd.numberNeedsVerification === true && /^AM T P2 /.test(d.text)' "SMS: «$(field 'd.text')» → $(field 'd.number') (belgi barlanmaly)"
+check 'd.number === "03" && d.numberNeedsVerification === false && /^AM T P2 /.test(d.text)' "SMS: «$(field 'd.text')» → $(field 'd.number') (tiz kömek belgisi)"
 say "$(field 'd.humanText')"
 CREATED_OFFLINE=$(node -e 'console.log(new Date(Date.now() - 60000).toISOString())')
 SYNC=$(node -e 'const o=JSON.parse(process.argv[1]); console.log(JSON.stringify({...o, locationConsent: true, createdOffline: process.argv[2]}))' "${OFFLINE}" "${CREATED_OFFLINE}")

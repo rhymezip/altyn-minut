@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { PoolClient, QueryResultRow } from 'pg';
+import { isOversight } from './admin.js';
 import { computeAnalytics, type AuditFacts, type CaseFacts } from './analytics.js';
 import { seedFixtures } from './database.js';
 import { findDemoRecord, searchDemoRecords } from './demoHistory.js';
@@ -109,6 +110,13 @@ export interface HistoryView {
 function invalid(key: MessageKey, params?: Params): never {
   throw apiError(400, 'INVALID_REQUEST', key, params);
 }
+
+/** Dispatcher plus the read-only oversight roles (admin, super admin): analytics, audit, pre-positioning. */
+const operationsReader = (actor: Actor) => actor.role === 'dispatcher' || isOversight(actor);
+/** Demo controls (reset, simulation): the dispatcher on stage and the super admin in the panel. */
+const demoOperator = (actor: Actor) => actor.role === 'dispatcher' || actor.role === 'superadmin';
+/** Oversight roles read the dispatcher's projection; they never act on a case. */
+const asDispatcher = (actor: Actor): Actor => ({ id: actor.id, role: 'dispatcher' });
 
 /** GET /api/audit returns at most this many entries: the newest ones, oldest first. */
 export const AUDIT_LIMIT = 1000;
@@ -277,7 +285,8 @@ export class Cases {
     return new Set(rows.map(row => row.brigade_id));
   }
 
-  async roster(actor: Actor) {
+  async roster(actor: Actor): Promise<{ brigades: unknown[]; hospitals: HospitalView[]; aeds: unknown[] }> {
+    if (isOversight(actor)) return this.roster(asDispatcher(actor));
     const readFacilities = async (kind: string) => (
       await this.all<{ data: unknown }>('SELECT data FROM facilities WHERE kind = $1 ORDER BY id', kind)
     ).map(row => row.data);
@@ -649,7 +658,7 @@ export class Cases {
   }
 
   async reset(actor: Actor): Promise<{ status: 'ok' }> {
-    if (actor.role !== 'dispatcher') forbidden();
+    if (!demoOperator(actor)) forbidden();
     // CASCADE empties every table that references cases (assignments, positions, audit including
     // rows without a case, invitations, messages, volunteer_events, vitals, case_history, case_brigades).
     await this.run('TRUNCATE cases RESTART IDENTITY CASCADE');
@@ -659,7 +668,7 @@ export class Cases {
   }
 
   async auditLog(actor: Actor, caseId?: string) {
-    if (actor.role !== 'dispatcher') forbidden();
+    if (!operationsReader(actor)) forbidden();
     const rows = await this.all<{
       seq: string; case_id: string; actor_id: string; action: string; created_at: string; detail: unknown;
     }>(`
@@ -680,7 +689,7 @@ export class Cases {
   }
 
   async analytics(actor: Actor) {
-    if (actor.role !== 'dispatcher') forbidden();
+    if (!operationsReader(actor)) forbidden();
     const cases = await this.all<CaseFacts>(
       'SELECT id, category, priority, suspected_arrest, status, cancelled_at, created_at FROM cases ORDER BY created_at, id');
     const audit = await this.all<AuditFacts>(
@@ -782,6 +791,11 @@ export class Cases {
     };
   }
 
+  /** Audit of an outbound SMS attempt (Android gateway). The phone number and text are never stored. */
+  async recordDelivery(actor: Actor, id: string, action: 'family_sms', delivery: { channel: string; status: string }) {
+    await this.audit(actor, id, action, { channel: delivery.channel, status: delivery.status });
+  }
+
   // ---- QR Medical ID -------------------------------------------------------------------------------------
 
   private async medicalIdOf(id: string): Promise<MedicalId | undefined> {
@@ -847,7 +861,7 @@ export class Cases {
 
   /** Dispatcher start/stop gate: validates the case and writes the audit entry. */
   async simulationControl(actor: Actor, id: string, action: 'start' | 'stop', speed: number): Promise<void> {
-    if (actor.role !== 'dispatcher') forbidden();
+    if (!demoOperator(actor)) forbidden();
     const row = await this.find(id);
     if (action === 'start' && row.status === 'closed') conflict('error.case_closed');
     await this.audit(actor, id, action === 'start' ? 'simulation_start' : 'simulation_stop',
@@ -891,7 +905,7 @@ export class Cases {
   }
 
   async prepositioning(actor: Actor, hour?: number) {
-    if (actor.role !== 'dispatcher') forbidden();
+    if (!operationsReader(actor)) forbidden();
     const taken = await this.busyBrigades();
     const free = brigades.filter(item => !taken.has(item.id))
       .map(item => ({ id: item.id, label: facilityLabel(item.id, item.label, this.lang), location: item.location }));
@@ -907,6 +921,7 @@ export class Cases {
 
   /** GET /api/map/layers. Labels are localized; volunteers appear only as "Volunteer N" with no identity. */
   async mapLayers(actor: Actor): Promise<MapLayers> {
+    if (isOversight(actor)) return { ...(await this.mapLayers(asDispatcher(actor))), role: actor.role };
     const now = this.clock();
     const hour = localHour(now);
     const layers: MapLayers = {
@@ -1081,6 +1096,12 @@ export class Cases {
   }
 
   private async project(actor: Actor, row: CaseRow): Promise<CaseView | undefined> {
+    if (isOversight(actor)) {
+      // Oversight reads the operational picture; patient-dispatcher messages stay between the two of them.
+      const view = await this.project(asDispatcher(actor), row);
+      if (view) delete view.messages;
+      return view;
+    }
     const view: CaseView = {
       id: row.id, status: row.status, priority: row.priority,
       createdAt: row.created_at, updatedAt: row.updated_at,

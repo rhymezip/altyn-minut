@@ -169,14 +169,40 @@ const migrations = [
   `
     ALTER TABLE assignments ADD COLUMN IF NOT EXISTS seq BIGINT GENERATED ALWAYS AS IDENTITY;
   `,
+  // Web panel: admin and super admin roles, own PINs (scrypt), disabled accounts, JWT revocation by
+  // token_version, runtime settings and the persisted JWT signing secret.
+  `
+    ALTER TABLE actors DROP CONSTRAINT IF EXISTS actors_role_check;
+    ALTER TABLE actors ADD CONSTRAINT actors_role_check CHECK (
+      role IN ('patient','volunteer','dispatcher','driver','medic','hospital','admin','superadmin'));
+    ALTER TABLE actors
+      ADD COLUMN IF NOT EXISTS display_name TEXT,
+      ADD COLUMN IF NOT EXISTS pin_hash TEXT,
+      ADD COLUMN IF NOT EXISTS disabled BOOLEAN NOT NULL DEFAULT FALSE,
+      ADD COLUMN IF NOT EXISTS fixture BOOLEAN NOT NULL DEFAULT TRUE,
+      ADD COLUMN IF NOT EXISTS created_at TEXT,
+      ADD COLUMN IF NOT EXISTS token_version INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE IF NOT EXISTS settings (
+      key TEXT PRIMARY KEY,
+      value JSONB NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS server_secrets (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+  `,
 ];
 
 /** Idempotent fixture upsert: changed fixtures reach existing databases. */
 export async function seedFixtures(client: PoolClient) {
   for (const actor of actors) {
-    await client.query(
-      'INSERT INTO actors VALUES ($1, $2) ON CONFLICT (id) DO UPDATE SET role = excluded.role',
-      [actor.id, actor.role]);
+    // Name and PIN changes made in the panel survive re-seeding; a fixture marked disabled stays disabled.
+    await client.query(`
+      INSERT INTO actors (id, role, display_name, disabled, fixture) VALUES ($1, $2, $3, $4, TRUE)
+      ON CONFLICT (id) DO UPDATE SET role = excluded.role, fixture = TRUE,
+        disabled = actors.disabled OR excluded.disabled
+    `, [actor.id, actor.role, actor.displayName ?? null, actor.disabled ?? false]);
   }
   const facilities = [
     ...brigades.map(facility => ({ facility, kind: 'brigade' })),

@@ -94,7 +94,7 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
     }
 
     const health = await request('/health');
-    assert.deepEqual(health, { status: 200, data: { status: 'ok', mode: 'demo' } });
+    assert.deepEqual(health, { status: 200, data: { status: 'ok', mode: 'demo', database: 'up' } });
     assert.equal((await request('/api/cases')).status, 401);
     assert.equal((await request('/health', { origin: 'https://other.invalid' })).status, 403);
     const invalidSocket = new WebSocket(wsAddress());
@@ -212,7 +212,8 @@ test('demo lifecycle persists and scopes case snapshots by actor', { timeout: 45
 
     await app.close();
     address = await start();
-    assert.equal((await getCase(patient)).status, 401);
+    // JWT sessions are signed with a persisted secret: a backend restart on stage does not log devices out.
+    assert.equal((await getCase(patient)).status, 200);
     const newPatientToken = await login('patient-1');
     assert.equal((await getCase(newPatientToken)).data.status, 'closed');
     const replay = await create(newPatientToken, 'main');

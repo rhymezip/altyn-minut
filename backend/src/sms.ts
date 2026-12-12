@@ -26,3 +26,30 @@ export function buildSmsHumanText(
     redFlag: t(`answer.${answers.redFlag}`, {}, lang),
   }, lang);
 }
+
+const invert = <K extends string>(map: Record<K, string>) => Object.fromEntries(
+  Object.entries(map).map(([key, code]) => [code, key])) as Record<string, K>;
+const CATEGORY_BY_CODE = invert(CATEGORY_CODE);
+const YES_NO_BY_CODE = invert(YES_NO_CODE);
+const BREATHING_BY_CODE = invert(BREATHING_CODE);
+const SMS_CODE = /^AM\s+([HTCPO])\s+P[123]\s+(-?\d{1,2}\.\d{1,7}),(-?\d{1,3}\.\d{1,7})\s+C([10?])\s+B([120?])\s+R([10?])\s*$/i;
+
+/**
+ * Inverse of buildSmsCode for an SMS that reached the server through the Android gateway. The priority in the
+ * text is ignored: the server re-runs triage on the answers, so a hand-edited SMS cannot raise or lower it.
+ */
+export function parseSmsCode(text: string): { answers: TriageAnswers; lat: number; lng: number } | undefined {
+  const match = SMS_CODE.exec(text.trim());
+  if (!match) return;
+  const [, category, latText, lngText, conscious, breathing, redFlag] = match;
+  const lat = Number(latText);
+  const lng = Number(lngText);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return;
+  return {
+    answers: {
+      category: CATEGORY_BY_CODE[category.toUpperCase()], conscious: YES_NO_BY_CODE[conscious],
+      breathing: BREATHING_BY_CODE[breathing], redFlag: YES_NO_BY_CODE[redFlag],
+    },
+    lat, lng,
+  };
+}

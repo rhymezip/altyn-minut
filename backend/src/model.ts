@@ -1,6 +1,6 @@
 import { t, type MessageKey, type Params } from './i18n/index.js';
 
-export const roles = ['patient', 'volunteer', 'dispatcher', 'driver', 'medic', 'hospital'] as const;
+export const roles = ['patient', 'volunteer', 'dispatcher', 'driver', 'medic', 'hospital', 'admin', 'superadmin'] as const;
 export type Role = typeof roles[number];
 export type Actor = { id: string; role: Role };
 export type Point = { lat: number; lng: number };
@@ -135,10 +135,17 @@ export const volunteerFixtures: VolunteerFixture[] = [
   { id: 'volunteer-9', lat: 37.92, lng: 58.37, verified: true, certExpires: VALID_CERT },
 ];
 
-export const actors: Actor[] = [
+/** Patient account that owns calls arriving as SMS through the Android gateway. It can never log in. */
+export const SMS_INBOX_ACTOR = 'sms-inbox';
+
+/** Fixture accounts. `displayName` is set on first seed only; `disabled` fixtures can never be enabled. */
+export const actors: (Actor & { displayName?: string; disabled?: boolean })[] = [
   { id: 'patient-1', role: 'patient' },
   { id: 'patient-2', role: 'patient' },
-  { id: 'dispatcher-1', role: 'dispatcher' },
+  { id: SMS_INBOX_ACTOR, role: 'patient', displayName: 'SMS', disabled: true },
+  { id: 'dispatcher-1', role: 'dispatcher', displayName: 'Dispetçer 1' },
+  { id: 'admin-1', role: 'admin', displayName: 'Admin' },
+  { id: 'superadmin-1', role: 'superadmin', displayName: 'Super admin' },
   ...brigades.flatMap(item => [
     { id: item.crew.driver, role: 'driver' as const },
     { id: item.crew.medic, role: 'medic' as const },

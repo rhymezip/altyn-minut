@@ -205,7 +205,9 @@ test('live ETA decreases monotonically under simulation until every marker arriv
     };
     await sample();
     assert.equal((await post('dispatcher-1', '/api/demo/simulation', { caseId: id, action: 'start', speed: 1 })).status, 200);
-    for (let round = 0; round < 400 && app.simulator.state().running > 0; round++) {
+    // Time-bounded, not round-bounded: under a loaded test run each sample takes longer, the run itself does not.
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline && app.simulator.state().running > 0) {
       await wait(15);
       await sample();
     }

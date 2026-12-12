@@ -1,5 +1,12 @@
-import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { readFile, stat } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { extname, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  Admin, isOversight, isSuperadmin, parseAccountInput, parseAccountPatch, parseSettingsPatch, parseVolunteerPatch,
+  verifyPin,
+} from './admin.js';
+import { newSecret, secretFromEnv, signToken, verifyToken } from './auth.js';
 import { Cases, type CapabilityInput, type NewCaseInput, type VitalsInput } from './cases.js';
 import { decodeQr, encodeQr, QR_PREFIX, validateMedicalId } from './medicalId.js';
 import { Simulator, type SimulatorOptions } from './simulator.js';
@@ -9,28 +16,39 @@ import { WebSocket, WebSocketServer } from 'ws';
 import { Database } from './database.js';
 import {
   apiError, ApiError, breathingAnswers, capabilityList, categories, crewStatuses, loads, notFound, priorities, sources,
-  volunteerStatuses, wellbeingAnswers, yesNoUnknown, type Actor, type Capability, type NewCase, type Point,
+  SMS_INBOX_ACTOR, volunteerStatuses, wellbeingAnswers, yesNoUnknown, type Actor, type Capability, type NewCase,
+  type Point, type Role,
 } from './model.js';
 import { DEFAULT_LANG, isLang, langFromHeader, languages, t, type Lang, type MessageKey, type Params } from './i18n/index.js';
 import { presetList } from './presets.js';
 import { demoScenario } from './scenario.js';
-import { buildSmsCode, buildSmsHumanText, DEFAULT_SMS_NUMBER } from './sms.js';
+import { buildSmsCode, buildSmsHumanText, parseSmsCode } from './sms.js';
+import { gatewayConfig, gatewayStatus, parseInbound, sendSms, webhookAuthorized } from './smsGateway.js';
 import { triage } from './triage.js';
 
 const MAX_BODY_BYTES = 8 * 1024;
-const TOKEN_LIFETIME = 12 * 60 * 60 * 1000;
-const DEMO_PIN = '2026';
 const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const UUID_PATTERN = new RegExp(`^${UUID}$`);
 const CASE_PATH = new RegExp(`^/api/cases/(${UUID})(?:/(accept|decline|dispatch|location|pre-alert|ready|close|cancel|worsened|messages|volunteer-status|crew-status|debrief|recommendation|hospital-recommendation|vitals|priority|history/search|history/confirm|history/share|family-notification|medical-id))?$`);
 const KEY_PATTERN = /^[A-Za-z0-9._:-]{1,128}$/;
 const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
-const MAX_SESSIONS = 1000;
-/** A login loop on one device evicts that actor's oldest sessions instead of locking every other device out. */
-const MAX_SESSIONS_PER_ACTOR = 20;
+const ADMIN_ITEM = /^\/api\/admin\/(accounts|volunteers)\/([a-z][a-z0-9-]{2,31})$/;
+/** The web panel (frontend/) is served by the backend itself: one process, same origin, works offline. */
+const DEFAULT_PANEL_DIR = fileURLToPath(new URL('../../frontend/', import.meta.url));
+const STATIC_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
+};
+// Map tiles are the only outside resource; everything else (Leaflet included) ships with the panel.
+const PANEL_CSP = [
+  "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: https://*.tile.openstreetmap.org", "connect-src 'self' ws: wss:", "frame-ancestors 'none'",
+  "base-uri 'none'", "form-action 'none'",
+].join('; ');
 
 type JsonObject = Record<string, unknown>;
-type Session = { actor: Actor; expiresAt: number; lang?: Lang };
+type Session = { actor: Actor; expiresAt: number; lang?: Lang; displayName: string | null };
 type Subscription = { socket: WebSocket; session: Session; lang: Lang; last: string };
 
 function invalid(key: MessageKey, params?: Params): never {
@@ -45,7 +63,7 @@ function unauthenticated(key: MessageKey = 'error.unauthenticated'): never {
  * Language of a request: `?lang=` first, then the session language chosen at login, then the Accept-Language
  * header, then Turkmen. An invalid `?lang=` is rejected by the caller (strict) or ignored here (lenient).
  */
-function requestLang(request: IncomingMessage, session?: Session): Lang {
+function requestLang(request: IncomingMessage, session?: { lang?: Lang }): Lang {
   const query = new URL(request.url ?? '/', 'http://localhost').searchParams.get('lang');
   if (isLang(query)) return query;
   const header = request.headers['accept-language'];
@@ -95,6 +113,35 @@ function point(data: JsonObject): Point {
     invalid('error.bad_coordinates');
   }
   return { lat, lng };
+}
+
+async function rawBody(request: IncomingMessage): Promise<Buffer> {
+  const sizeError = () => apiError(413, 'PAYLOAD_TOO_LARGE', 'error.payload_too_large', { max: MAX_BODY_BYTES });
+  if (Number(request.headers['content-length']) > MAX_BODY_BYTES) {
+    request.resume();
+    throw sizeError();
+  }
+  let bytes = 0;
+  const chunks: Buffer[] = [];
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    bytes += chunk.length;
+    if (bytes > MAX_BODY_BYTES) {
+      request.resume();
+      throw sizeError();
+    }
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks);
+}
+
+function parseJson(raw: Buffer): JsonObject {
+  let value: unknown;
+  try {
+    value = JSON.parse(raw.toString('utf8'));
+  } catch {
+    invalid('error.malformed_json');
+  }
+  return object(value);
 }
 
 async function body(request: IncomingMessage): Promise<JsonObject> {
@@ -193,7 +240,7 @@ function medicalIdFields(data: JsonObject, result: NewCaseInput) {
   }
 }
 
-function smsCode(data: JsonObject, lang: Lang) {
+function smsCode(data: JsonObject, lang: Lang, number: string) {
   fields(data, ['category', 'conscious', 'breathing', 'redFlag', 'location']);
   const answers = triageAnswers(data);
   const { lat, lng } = point(object(data.location));
@@ -202,8 +249,8 @@ function smsCode(data: JsonObject, lang: Lang) {
     text: buildSmsCode(answers, result.priority, lat, lng),
     humanText: buildSmsHumanText(answers, result.priority, lat, lng, lang),
     humanTextCode: 'sms.human' as const,
-    number: process.env.EMS_SMS_NUMBER || DEFAULT_SMS_NUMBER,
-    numberNeedsVerification: true,
+    // 03 is the ambulance number in Turkmenistan (confirmed by the team); the super admin can change it.
+    number, numberNeedsVerification: false,
     priority: result.priority, suspectedArrest: result.suspectedArrest, triageReason: result.reason,
     triageReasonCode: result.reasonCode, triageReasonFactors: result.reasonFactors,
   };
@@ -306,20 +353,60 @@ function personName(data: JsonObject, key: string): string {
   return value;
 }
 
-function validPin(value: string) {
-  const left = Buffer.from(value);
-  const right = Buffer.from(DEMO_PIN);
-  return left.length === right.length && timingSafeEqual(left, right);
+function bearer(request: IncomingMessage): string | undefined {
+  return request.headers.authorization?.match(/^Bearer ([A-Za-z0-9_.-]+)$/i)?.[1];
 }
 
-export async function createApp(options: { databaseUrl: string; origins?: string[]; simulation?: SimulatorOptions }) {
+/** Serves the web panel from `root`; unknown paths without an extension fall back to index.html (SPA). */
+async function serveStatic(root: string, pathname: string, response: ServerResponse): Promise<boolean> {
+  let path: string;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    return false;
+  }
+  if (path.includes('\0')) return false;
+  const base = resolve(root);
+  let file = resolve(base, `.${path}`);
+  if (file !== base && !file.startsWith(base + sep)) return false;
+  let info = await stat(file).catch(() => undefined);
+  if (info?.isDirectory()) {
+    file = resolve(file, 'index.html');
+    info = await stat(file).catch(() => undefined);
+  }
+  if (!info?.isFile()) {
+    if (extname(path)) return false;
+    file = resolve(base, 'index.html');
+    info = await stat(file).catch(() => undefined);
+    if (!info?.isFile()) return false;
+  }
+  const type = STATIC_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
+  const headers: Record<string, string> = { 'Content-Type': type, 'Cache-Control': 'no-cache' };
+  if (type.startsWith('text/html')) {
+    headers['Content-Security-Policy'] = PANEL_CSP;
+    headers['Referrer-Policy'] = 'no-referrer';
+  }
+  response.writeHead(200, headers);
+  response.end(await readFile(file));
+  return true;
+}
+
+export async function createApp(options: {
+  databaseUrl: string; origins?: string[]; simulation?: SimulatorOptions; panelDir?: string | false;
+}) {
   const db = new Database(options.databaseUrl);
+  let secret: Buffer;
   try {
     await db.migrate();
+    secret = secretFromEnv() ?? Buffer.from(await db.write(client => new Admin(client, DEFAULT_LANG).jwtSecret(newSecret)));
   } catch (error) {
     await db.close();
     throw error;
   }
+  const panelDir = options.panelDir === false ? undefined : options.panelDir ?? process.env.PANEL_DIR ?? DEFAULT_PANEL_DIR;
+  const adminRead = <T>(lang: Lang, run: (admin: Admin) => Promise<T>) => db.read(client => run(new Admin(client, lang)));
+  const adminWrite = <T>(lang: Lang, run: (admin: Admin) => Promise<T>) => db.write(client => run(new Admin(client, lang)));
+  const settings = () => adminRead(DEFAULT_LANG, admin => admin.settings());
   // One pair of request-scoped wrappers: every Cases gets the request language and the simulator's in-memory info.
   const readIn = <T>(lang: Lang, run: (cases: Cases) => Promise<T>) => (
     db.read(client => run(new Cases(client, { lang, simulation: sim.info }))));
@@ -328,7 +415,6 @@ export async function createApp(options: { databaseUrl: string; origins?: string
   // Simulator ticks render no text, so they run in the default language.
   const sim: Simulator = new Simulator(run => writeIn(DEFAULT_LANG, run), () => void publishAll(), options.simulation);
   const origins = new Set(options.origins ?? DEFAULT_ORIGINS);
-  const sessions = new Map<string, Session>();
   const subscriptions = new Set<Subscription>();
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 4096 });
   const missedPongs = new Set<WebSocket>();
@@ -386,15 +472,46 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     }
   }
 
-  function lookupSession(token: unknown): Session | undefined {
-    if (typeof token !== 'string') return;
-    const session = sessions.get(token);
-    if (session && session.expiresAt > Date.now()) return session;
+  /**
+   * A JWT is a session when its signature and expiry hold and the account still exists with the same role, is not
+   * disabled and has not been revoked since (token_version). One indexed lookup per request.
+   */
+  async function lookupSession(token: unknown): Promise<Session | undefined> {
+    const claims = verifyToken(secret, token);
+    if (!claims) return;
+    const account = await adminRead(DEFAULT_LANG, admin => admin.account(claims.sub));
+    if (!account || account.disabled || account.role !== claims.role || account.token_version !== claims.ver) return;
+    return {
+      actor: { id: account.id, role: account.role }, expiresAt: claims.exp * 1000, displayName: account.display_name,
+      ...(claims.lang ? { lang: claims.lang } : {}),
+    };
   }
 
-  function sessionFor(request: IncomingMessage): Session {
-    const token = request.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1];
-    return lookupSession(token) ?? unauthenticated();
+  async function sessionFor(request: IncomingMessage): Promise<Session> {
+    return (await lookupSession(bearer(request))) ?? unauthenticated();
+  }
+
+  /** Closes the live streams of an account whose tokens were just revoked. */
+  function dropConnections(actorId: string) {
+    for (const { socket, session } of subscriptions) {
+      if (session.actor.id === actorId) {
+        session.expiresAt = 0;
+        socket.close(1008, 'Session revoked');
+      }
+    }
+  }
+
+  function liveConnections(actorId: string) {
+    return [...subscriptions].filter(item => item.session.actor.id === actorId && item.socket.readyState === WebSocket.OPEN).length;
+  }
+
+  function connectionSummary() {
+    const byRole: Partial<Record<Role, number>> = {};
+    for (const { session, socket } of subscriptions) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      byRole[session.actor.role] = (byRole[session.actor.role] ?? 0) + 1;
+    }
+    return { total: Object.values(byRole).reduce((sum, value) => sum + value, 0), byRole };
   }
 
   sockets.on('connection', socket => {
@@ -407,8 +524,9 @@ export async function createApp(options: { databaseUrl: string; origins?: string
       missedPongs.delete(socket);
       if (subscription) subscriptions.delete(subscription);
     });
-    socket.on('message', (message, isBinary) => {
-      if (subscription || socket.readyState !== WebSocket.OPEN || isBinary) {
+    let authenticating = false;
+    socket.on('message', async (message, isBinary) => {
+      if (subscription || authenticating || socket.readyState !== WebSocket.OPEN || isBinary) {
         socket.close(1008, 'Expected authentication frame');
         return;
       }
@@ -419,7 +537,9 @@ export async function createApp(options: { databaseUrl: string; origins?: string
         socket.close(1008, 'Invalid authentication frame');
         return;
       }
-      const session = frame.type === 'authenticate' ? lookupSession(frame.token) : undefined;
+      authenticating = true;
+      const session = frame.type === 'authenticate' ? await lookupSession(frame.token).catch(() => undefined) : undefined;
+      if (socket.readyState !== WebSocket.OPEN) return;
       if (!session) {
         socket.close(1008, 'Invalid demo session');
         return;
@@ -447,11 +567,45 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     const queryLang = url.searchParams.get('lang');
     if (queryLang !== null && !isLang(queryLang)) invalid('error.lang', { allowed: languages.join(', ') });
     if (method === 'GET' && pathname === '/health') {
-      send(response, 200, { status: 'ok', mode: 'demo' });
+      // A real check: the API is only useful while PostgreSQL answers.
+      const database = await db.read(client => client.query('SELECT 1')).then(() => 'up' as const, () => 'down' as const);
+      send(response, database === 'up' ? 200 : 503, { status: database === 'up' ? 'ok' : 'degraded', mode: 'demo', database });
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/sms/inbound') {
+      // Android SMS gateway webhook: no bearer token; a shared secret (and optional HMAC signature) instead.
+      const raw = await rawBody(request);
+      const signature = request.headers['x-signature'];
+      const timestamp = request.headers['x-timestamp'];
+      if (!webhookAuthorized(url.searchParams.get('secret'), raw, typeof signature === 'string' ? signature : undefined,
+        typeof timestamp === 'string' ? timestamp : undefined)) {
+        throw apiError(401, 'UNAUTHENTICATED', 'error.webhook_unauthorized');
+      }
+      const inbound = parseInbound(parseJson(raw));
+      if (inbound === undefined) invalid('error.expected_object');
+      if (inbound === 'ignored') {
+        send(response, 200, { accepted: false, ignored: true });
+        return;
+      }
+      const code = parseSmsCode(inbound.text);
+      if (!code) {
+        // 200, not 4xx: an unrelated SMS must not make the phone retry forever.
+        send(response, 200, { accepted: false, reasonCode: 'error.sms_unparsed', reason: t('error.sms_unparsed', {}, DEFAULT_LANG) });
+        return;
+      }
+      const receivedAt = inbound.receivedAt && !Number.isNaN(Date.parse(inbound.receivedAt))
+        && Date.parse(inbound.receivedAt) <= Date.now() + 5 * 60_000 ? new Date(inbound.receivedAt).toISOString() : undefined;
+      const result = await writeIn(DEFAULT_LANG, cases => cases.create({ id: SMS_INBOX_ACTOR, role: 'patient' }, `sms:${inbound.messageId}`, {
+        ...code.answers, location: { lat: code.lat, lng: code.lng }, locationConsent: true, source: 'sms',
+        cantSpeak: false, medicalIdConsent: false, ...(receivedAt ? { createdOffline: receivedAt } : {}),
+      }));
+      send(response, result.created ? 201 : 200, {
+        accepted: true, created: result.created, caseId: result.item.id, priority: result.item.priority,
+      });
+      if (result.created) void publishAll();
       return;
     }
     // Language for anything before login: ?lang=, then Accept-Language, then Turkmen.
-    const readAny = <T>(run: (cases: Cases) => Promise<T>) => readIn(requestLang(request), run);
     if (method === 'GET' && pathname === '/api/demo/scenario') {
       // Public on purpose: the demo panel needs the actor ids before anyone logs in. Fixture data only, no PIN.
       send(response, 200, demoScenario(requestLang(request)));
@@ -464,29 +618,46 @@ export async function createApp(options: { databaseUrl: string; origins?: string
       const actorId = requiredString(data, 'actorId');
       const pin = requiredString(data, 'pin');
       if (data.lang !== undefined && !isLang(data.lang)) invalid('error.lang', { allowed: languages.join(', ') });
-      const actor = await readAny(cases => cases.actor(actorId));
-      if (!validPin(pin) || !actor) unauthenticated('error.invalid_credentials');
-      const own = [...sessions].filter(([, item]) => item.actor.id === actor.id);
-      // Map iteration order is insertion order, so the first entries are the oldest sessions.
-      for (const [stale, item] of own.slice(0, Math.max(0, own.length - MAX_SESSIONS_PER_ACTOR + 1))) {
-        item.expiresAt = 0; // its open WebSocket must not keep streaming
-        sessions.delete(stale);
-      }
-      for (const { socket, session: open } of subscriptions) if (open.expiresAt <= Date.now()) socket.close(1008, 'Session expired');
-      if (sessions.size >= MAX_SESSIONS) throw apiError(503, 'SESSION_LIMIT', 'error.session_limit');
-      const token = randomBytes(32).toString('base64url');
+      const account = await adminRead(DEFAULT_LANG, admin => admin.account(actorId));
+      // Same answer for an unknown account and a wrong PIN; a disabled account is named only after a valid PIN.
+      if (!account || !await verifyPin(pin, account.pin_hash)) unauthenticated('error.invalid_credentials');
+      if (account.disabled) throw apiError(403, 'FORBIDDEN', 'error.account_disabled');
       const lang = data.lang as Lang | undefined;
-      sessions.set(token, { actor, expiresAt: Date.now() + TOKEN_LIFETIME, ...(lang ? { lang } : {}) });
-      send(response, 200, { token, actor, lang: lang ?? DEFAULT_LANG });
+      const actor: Actor = { id: account.id, role: account.role };
+      const { token, claims } = signToken(secret, { ...actor, ver: account.token_version, ...(lang ? { lang } : {}) });
+      send(response, 200, {
+        token, tokenType: 'Bearer', actor, displayName: account.display_name, lang: lang ?? DEFAULT_LANG,
+        expiresAt: new Date(claims.exp * 1000).toISOString(),
+      });
       return;
     }
 
-    if (!pathname.startsWith('/api/')) notFound();
-    const session = sessionFor(request);
+    if (!pathname.startsWith('/api/')) {
+      if ((method === 'GET' || method === 'HEAD') && panelDir && await serveStatic(panelDir, pathname, response)) return;
+      notFound();
+    }
+    const session = await sessionFor(request);
     const { actor } = session;
     const lang = requestLang(request, session);
     const read = <T>(run: (cases: Cases) => Promise<T>) => readIn(lang, run);
     const write = <T>(run: (cases: Cases) => Promise<T>) => writeIn(lang, run);
+    if (method === 'GET' && pathname === '/api/session') {
+      send(response, 200, {
+        actor, displayName: session.displayName, lang, expiresAt: new Date(session.expiresAt).toISOString(),
+      });
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/session/logout-all') {
+      fields(await body(request), []);
+      await adminWrite(lang, admin => admin.revokeTokens(actor.id));
+      dropConnections(actor.id);
+      send(response, 200, { revoked: true });
+      return;
+    }
+    if (pathname.startsWith('/api/admin/')) {
+      await handleAdmin(request, response, url, session, lang);
+      return;
+    }
     if (method === 'GET' && pathname === '/api/roster') {
       send(response, 200, await read(cases => cases.roster(actor)));
       return;
@@ -511,9 +682,9 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     }
     if (method === 'POST' && pathname === '/api/demo/reset') {
       fields(await body(request), []);
-      if (process.env.DEMO_RESET === '0') throw apiError(403, 'FORBIDDEN', 'error.reset_disabled');
-      // Role check first: a non-dispatcher must not be able to stop running simulations.
-      if (actor.role !== 'dispatcher') throw apiError(403, 'FORBIDDEN', 'error.forbidden');
+      // Role check first: nobody else may stop running simulations, or learn whether reset is enabled.
+      if (actor.role !== 'dispatcher' && actor.role !== 'superadmin') throw apiError(403, 'FORBIDDEN', 'error.forbidden');
+      if (!(await settings()).demoResetEnabled) throw apiError(403, 'FORBIDDEN', 'error.reset_disabled');
       sim.stopAll();
       send(response, 200, await write(cases => cases.reset(actor)));
       void publishAll();
@@ -522,7 +693,7 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     if (method === 'POST' && pathname === '/api/demo/simulation') {
       const data = await body(request);
       fields(data, ['caseId', 'action', 'speed']);
-      if (process.env.DEMO_SIMULATION === '0') throw apiError(403, 'FORBIDDEN', 'error.simulation_disabled');
+      if (!(await settings()).simulationEnabled) throw apiError(403, 'FORBIDDEN', 'error.simulation_disabled');
       const caseId = requiredString(data, 'caseId');
       if (!UUID_PATTERN.test(caseId)) invalid('error.case_id');
       const action = choice(data, 'action', ['start', 'stop'] as const);
@@ -553,7 +724,7 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     }
     if (method === 'POST' && pathname === '/api/cases/sms-code') {
       if (actor.role !== 'patient') throw apiError(403, 'FORBIDDEN', 'error.forbidden');
-      send(response, 200, smsCode(await body(request), lang));
+      send(response, 200, smsCode(await body(request), lang, (await settings()).smsNumber));
       return;
     }
     if (pathname === '/api/cases' || (method === 'POST' && pathname === '/api/cases/sync')) {
@@ -565,7 +736,7 @@ export async function createApp(options: { databaseUrl: string; origins?: string
         const key = request.headers['idempotency-key'];
         if (typeof key !== 'string' || !KEY_PATTERN.test(key)) invalid('error.idempotency_key');
         const item = await body(request);
-        sessionFor(request);
+        await sessionFor(request);
         const offline = pathname === '/api/cases/sync';
         const result = await write(cases => cases.create(actor, key, input(item, offline)));
         send(response, result.created ? 201 : 200, result.item);
@@ -576,7 +747,7 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     }
     if (method === 'POST' && pathname === '/api/hospitals/me/capabilities') {
       const data = capabilityInput(await body(request));
-      sessionFor(request);
+      await sessionFor(request);
       send(response, 200, await write(cases => cases.setCapabilities(actor, data)));
       void publishAll();
       return;
@@ -598,7 +769,7 @@ export async function createApp(options: { databaseUrl: string; origins?: string
     }
     if (method !== 'POST' || !action || action.endsWith('recommendation')) notFound();
     const data = await body(request);
-    sessionFor(request);
+    await sessionFor(request);
     const result = await write((cases): Promise<unknown> => {
       switch (action) {
         case 'accept':
@@ -673,14 +844,85 @@ export async function createApp(options: { databaseUrl: string; origins?: string
           if (data.medicalId !== undefined) invalid('medid.revoke_no_data');
           return cases.setMedicalId(actor, id, null);
         case 'family-notification':
-          fields(data, ['consent']);
+          fields(data, ['consent', 'send']);
           consent(data);
+          if (data.send !== undefined && typeof data.send !== 'boolean') invalid('error.boolean', { field: 'send' });
           return cases.familyNotification(actor, id);
         default:
           return notFound();
       }
     });
+    if (action === 'family-notification' && data.send === true) {
+      // Sent after the transaction commits: a slow phone never holds the write lock.
+      const notification = result as { recipient?: { phone: string }; smsText: string };
+      const delivery = notification.recipient
+        ? await sendSms(notification.recipient.phone, notification.smsText)
+        : { channel: 'none' as const, status: 'no_recipient' as const };
+      await write(cases => cases.recordDelivery(actor, id, 'family_sms', delivery));
+      send(response, 200, { ...notification, delivery });
+      void publishAll();
+      return;
+    }
     send(response, 200, result);
+    void publishAll();
+  }
+
+  /** /api/admin/*: oversight (admin, super admin) and super-admin-only administration. */
+  async function handleAdmin(request: IncomingMessage, response: ServerResponse, url: URL, session: Session, lang: Lang) {
+    const { actor } = session;
+    const { pathname } = url;
+    const method = request.method;
+    if (!isOversight(actor)) throw apiError(403, 'FORBIDDEN', 'error.forbidden');
+    if (method === 'GET' && pathname === '/api/admin/overview') {
+      send(response, 200, await adminRead(lang, admin => admin.overview(actor, connectionSummary())));
+      return;
+    }
+    if (method === 'GET' && pathname === '/api/admin/volunteers') {
+      send(response, 200, await adminRead(lang, admin => admin.volunteers(actor)));
+      return;
+    }
+    if (method === 'GET' && pathname === '/api/admin/settings') {
+      const current = await adminRead(lang, admin => admin.settings());
+      send(response, 200, { ...current, smsGateway: { configured: gatewayConfig() !== undefined } });
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/admin/settings') {
+      const patch = parseSettingsPatch(await body(request));
+      await sessionFor(request);
+      send(response, 200, await adminWrite(lang, admin => admin.updateSettings(actor, patch)));
+      return;
+    }
+    if (method === 'GET' && pathname === '/api/admin/sms-gateway') {
+      if (!isSuperadmin(actor)) throw apiError(403, 'FORBIDDEN', 'error.forbidden');
+      send(response, 200, {
+        ...(await gatewayStatus()), webhookPath: '/api/sms/inbound', webhookSecretSet: Boolean(process.env.SMS_WEBHOOK_SECRET),
+      });
+      return;
+    }
+    if (method === 'GET' && pathname === '/api/admin/accounts') {
+      send(response, 200, await adminRead(lang, admin => admin.accounts(actor, liveConnections)));
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/admin/accounts') {
+      const input = parseAccountInput(await body(request));
+      await sessionFor(request);
+      send(response, 201, await adminWrite(lang, admin => admin.createAccount(actor, input)));
+      return;
+    }
+    const match = pathname.match(ADMIN_ITEM);
+    if (method !== 'POST' || !match) notFound();
+    const [, kind, id] = match;
+    const data = await body(request);
+    await sessionFor(request);
+    if (kind === 'accounts') {
+      const patch = parseAccountPatch(data);
+      const updated = await adminWrite(lang, admin => admin.updateAccount(actor, id, patch, liveConnections));
+      if (patch.pin !== undefined || patch.disabled === true) dropConnections(id);
+      send(response, 200, { ...updated, liveConnections: liveConnections(id) });
+      return;
+    }
+    const patch = parseVolunteerPatch(data);
+    send(response, 200, await adminWrite(lang, admin => admin.updateVolunteer(actor, id, patch)));
     void publishAll();
   }
 
@@ -690,7 +932,8 @@ export async function createApp(options: { databaseUrl: string; origins?: string
         response.destroy();
         return;
       }
-      const lang = requestLang(request, lookupSession(request.headers.authorization?.match(/^Bearer ([A-Za-z0-9_-]+)$/i)?.[1]));
+      // Language from the token's claims (signature checked, no database round trip on the error path).
+      const lang = requestLang(request, verifyToken(secret, bearer(request)));
       if (error instanceof ApiError) {
         if (error.status === 401) response.setHeader('WWW-Authenticate', 'Bearer');
         send(response, error.status, { error: {
@@ -718,9 +961,6 @@ export async function createApp(options: { databaseUrl: string; origins?: string
   });
   const heartbeat = setInterval(() => {
     const now = Date.now();
-    for (const [token, session] of sessions) {
-      if (session.expiresAt <= now) sessions.delete(token);
-    }
     for (const { socket, session } of subscriptions) {
       if (session.expiresAt <= now) socket.close(1008, 'Session expired');
     }

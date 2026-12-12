@@ -190,17 +190,20 @@ test('[low] cancel needs a real reason: blank is rejected, surrounding spaces ar
   });
 });
 
-test('[medium] a login loop on one device evicts only that actor\'s oldest sessions', async () => {
+test('[medium] tokens are JWTs: an edited payload or bad signature is rejected, a login loop locks nobody out', async () => {
   await withApp(async ({ request, login }) => {
     const other = await login('dispatcher-1');
     const loop = [];
     for (let index = 0; index < 25; index++) loop.push(await login('patient-1'));
     const status = async token => (await request('/api/cases', { token })).status;
-    assert.equal(await status(loop[0]), 401, 'oldest patient session evicted');
-    assert.equal(await status(loop[4]), 401);
-    assert.equal(await status(loop[5]), 200, 'the newest 20 stay');
-    assert.equal(await status(loop.at(-1)), 200);
-    assert.equal(await status(other), 200, 'other devices are untouched');
+    assert.equal(loop[0].split('.').length, 3, 'header.payload.signature');
+    assert.equal(await status(loop[0]), 200, 'stateless: older tokens of the same account stay valid');
+    assert.equal(await status(other), 200);
+    const [header, payload, signature] = loop[0].split('.');
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString());
+    const raised = Buffer.from(JSON.stringify({ ...claims, role: 'dispatcher', sub: 'dispatcher-1' })).toString('base64url');
+    assert.equal(await status(`${header}.${raised}.${signature}`), 401, 'payload edited, signature no longer matches');
+    assert.equal(await status(`${header}.${payload}.AAAA`), 401);
   });
 });
 
@@ -329,16 +332,20 @@ test('[jury] the stage scenario carries a Turkmen medical ID and a vitals sample
   assert.equal(computeNews2(scenario.vitals).risk, 'high');
 });
 
-test('[medium] a WebSocket of an evicted session is closed with 1008, not left streaming', async () => {
+test('[medium] logout-all revokes every token of the account and closes its WebSocket with 1008', async () => {
   const { default: WebSocket } = await import('ws');
-  await withApp(async ({ app, login }) => {
+  await withApp(async ({ app, login, request }) => {
     const first = await login('patient-1');
+    const second = await login('patient-1');
     const socket = new WebSocket(`ws://127.0.0.1:${app.server.address().port}/api/events`);
     socket.on('open', () => socket.send(JSON.stringify({ type: 'authenticate', token: first })));
     await once(socket, 'message');
     const closed = once(socket, 'close');
-    for (let index = 0; index < 20; index++) await login('patient-1');
+    assert.equal((await request('/api/session/logout-all', { method: 'POST', token: second, data: {} })).status, 200);
     const [code] = await closed;
     assert.equal(code, 1008);
+    assert.equal((await request('/api/cases', { token: first })).status, 401);
+    assert.equal((await request('/api/cases', { token: second })).status, 401);
+    assert.equal((await request('/api/cases', { token: await login('patient-1') })).status, 200, 'a new login works');
   });
 });

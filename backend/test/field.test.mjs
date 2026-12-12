@@ -321,7 +321,8 @@ test('sms code and offline sync', async () => {
     assert.equal(code.status, 200);
     assert.equal(code.data.text, 'AM H P1 37.93800,58.39500 C0 B0 R?');
     assert.equal(code.data.number, '03');
-    assert.equal(code.data.numberNeedsVerification, true);
+    assert.equal(code.data.number, '03');
+    assert.equal(code.data.numberNeedsVerification, false);
     assert.equal(code.data.priority, 'P1');
     assert.equal((await post('dispatcher-1', '/api/cases/sms-code', body)).status, 403);
     assert.equal((await post('patient-1', '/api/cases/sms-code', { ...body, priority: 'P3' })).status, 400);

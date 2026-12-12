@@ -41,7 +41,9 @@ npm run build
 npm start
 ```
 
-Varsayılan `DATABASE_URL` her iki seçenekte de aynıdır: `postgres://altyn:altyn_demo@127.0.0.1:54329/altyn_minut`. Şema geçişleri başlangıçta uygulanır, mevcut bir geliştirme veritabanı (örneğin sürüm 3 veya 4) güncel sürüme (5) kendiliğinden yükseltilir ve veri kaybolmaz.
+Varsayılan `DATABASE_URL` her iki seçenekte de aynıdır: `postgres://altyn:altyn_demo@127.0.0.1:54329/altyn_minut`. Şema geçişleri başlangıçta uygulanır, mevcut bir geliştirme veritabanı (örneğin sürüm 3, 4 veya 5) güncel sürüme (6) kendiliğinden yükseltilir ve veri kaybolmaz.
+
+Telefonlar ve projektör aynı ağdan bağlanacaksa backend'i `HOST=0.0.0.0 npm start` ile başlatın ve güvenlik duvarında Node'a izin verin.
 
 API varsayılan olarak `http://127.0.0.1:3001` adresinde çalışır. API çalışırken ikinci terminalde bu komutları çalıştırın.
 
@@ -57,9 +59,25 @@ Sahne akışını baştan sona Türkmence prova etmek için API çalışırken `
 
 Başlangıçta backend, PostgreSQL şema geçişlerini uygular ve demo kaynaklarını hazırlar. Şema geçişlerini ayrı çalıştırmak için build sonrasında `npm run migrate` kullanın. Backend testlerini `backend/` dizininde `npm test` ile çalıştırın. Testler kendi PostgreSQL şemasını oluşturur ve sonunda kaldırır. Bir test, `docs/openapi.json` sözleşmesini canlı yanıtlara karşı denetler. Ayrı bir test veritabanı için `TEST_DATABASE_URL` tanımlayın. Demo hesabı ve servis yapılandırması [API rehberinde](docs/API.md) listelenir.
 
-## React arayüzü
+## Web panel
 
-Serdar, rol ekranlarını `frontend/` altında geliştirir. UI önce oturum açar ve REST çağrıları ile bağlantı kurar. Leaflet haritası için rota, ETA, yön ve rol bazlı katmanlar backend'den hazır gelir. Canlı vaka listesi, aynı oturumla açılan WebSocket akışından gelir. [React entegrasyonu](docs/SERDAR_FRONTEND.md) her ekranın komutlarını, dil seçimini, simülasyon ve QR akışlarını, fixture akışını ve yeniden bağlantı modelini içerir. Arayüz dili varsayılan olarak Türkmencedir, backend `tk`, `ru` ve `en` destekler.
+Backend çalışırken tarayıcıda `http://127.0.0.1:3001/` (ağdan `http://<dizüstü-ip>:3001/`) açın. Panel `frontend/` klasöründedir, derleme gerektirmez ve backend tarafından sunulur; CDN veya dış yazı tipi kullanmadığı için internetsiz sahne ağında da çalışır (yalnız harita döşemeleri internet ister, yoksa işaretçiler ve rotalar düz zeminde çizilir).
+
+| Hesap | PIN | Ekran |
+| --- | --- | --- |
+| `dispatcher-1` | 2026 | Canlı çağrı kuyruğu, harita (rota ve ETA), açıklanabilir ekip önerisi, sevk, simülasyon, hazır mesajlar, öncelik değişikliği, iptal, kapatma |
+| `medic-1` … `medic-5` | 2026 | Vital bulgular ve canlı NEWS2, hastane önerisi ve ön bildirim, demo hasta geçmişi (onam), aile bildirimi, ekip durumu |
+| `hospital-1` … `hospital-3` | 2026 | Ön bildirimler, "Taýýar, garaşýarys ✓", yetenek ve doluluk panosu |
+| `admin-1` | 2026 | Özet, analitik, gönüllü kaydı (doğrulama, sertifika), ön konumlandırma, audit, salt okunur çağrılar |
+| `superadmin-1` | 2026 | Admin'in her şeyi, ek olarak hesaplar ve PIN'ler, ayarlar (SMS numarası 03, simülasyon, sıfırlama), Android SMS ağ geçidi, demo sıfırlama |
+
+Oturumlar JWT'dir ve backend yeniden başlasa da düşmez. Super admin bir hesabın PIN'ini değiştirir veya hesabı kapatırsa o hesabın oturumları anında kapanır. Arayüz varsayılan olarak Türkmencedir, sağ üstten `RU` ve `EN` seçilebilir.
+
+**Android SMS ağ geçidi (isteğe bağlı).** Sürekli açık bir Android telefona "SMS Gateway for Android" kurulur, "Local server" modu açılır ve backend `SMS_GATEWAY_URL`, `SMS_GATEWAY_USER`, `SMS_GATEWAY_PASSWORD`, `SMS_WEBHOOK_SECRET` ile başlatılır. Böylece internetsiz hastanın kodlu SMS'i gerçek vaka açar ve aile bildirimi gerçek SMS olarak gider. Adımlar panelde Sazlamalar ekranında ve [API rehberinde](docs/API.md#web-panel-ve-android-sms-ağ-geçidi).
+
+## Mobil uygulama
+
+Hasta, gönüllü ve sürücü ekranları `mobile/` altındaki Expo uygulamasıdır (Serdar). UI önce oturum açar ve REST çağrıları ile bağlantı kurar. Leaflet haritası için rota, ETA, yön ve rol bazlı katmanlar backend'den hazır gelir. Canlı vaka listesi, aynı oturumla açılan WebSocket akışından gelir. [React entegrasyonu](docs/SERDAR_FRONTEND.md) her ekranın komutlarını, dil seçimini, simülasyon ve QR akışlarını, fixture akışını ve yeniden bağlantı modelini içerir. Arayüz dili varsayılan olarak Türkmencedir, backend `tk`, `ru` ve `en` destekler.
 
 ## Belgeler
 
@@ -68,5 +86,6 @@ Serdar, rol ekranlarını `frontend/` altında geliştirir. UI önce oturum aça
 | [Mimari](docs/ARCHITECTURE.md) | Bileşenler, durum akışı ve erişim sınırları |
 | [API rehberi](docs/API.md) | Demo kimlikleri, endpoint'ler, durumlar ve canlı akış |
 | [OpenAPI](docs/openapi.json) | Makinece okunabilir REST sözleşmesi |
-| [Serdar için React entegrasyonu](docs/SERDAR_FRONTEND.md) | İlk bağlantı ve sahne akışı |
+| [Serdar için istemci entegrasyonu](docs/SERDAR_FRONTEND.md) | İlk bağlantı ve sahne akışı |
+| [Sahne demosu](mobile/DEMO.md) | 3 dakikalık canlı demo adımları |
 | [Sprint ve sahne kapsamı](docs/SPRINT_SCOPE.md) | Demo adımları, iş bölümü ve sonraki özellikler |

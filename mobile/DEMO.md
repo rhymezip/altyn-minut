@@ -20,7 +20,8 @@ Also bring chargers, a screen-mirroring cable or app for Phone 1, and a **backup
 **Laptop, terminal 1: backend** (in `backend`):
 
 ```bash
-docker compose up -d --wait
+# Docker yoksa: ayrı terminalde yerel PostgreSQL (README'deki "Seçenek 2")
+postgres -D pgdata -p 54329 -c listen_addresses=127.0.0.1
 ```
 
 ```bash
@@ -93,6 +94,6 @@ Type `r` before the next run.
 ## Honest lines for the judges (rule 8.4)
 
 - The ambulance movement is **simulated**, and all people and medical data are **synthetic**.
-- Dispatcher, ambulance and hospital screens are played from the stage console. The backend logic behind them is real.
+- Dispatcher, ambulance and hospital screens are played from the stage console, or shown live in the web panel at `http://<laptop-ip>:3001/` (dispatcher-1, medic-1, hospital-1, PIN 2026). The backend logic behind them is real.
 - Volunteers only get alerts while the app is open; background push needs a store build.
-- Before real use: medical, legal and security review, and integration with the 103 system.
+- Before real use: medical, legal and security review, and integration with the 03 ambulance system.

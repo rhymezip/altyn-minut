@@ -37,6 +37,16 @@
           },
           "500": {
             "$ref": "#/components/responses/Error500"
+          },
+          "503": {
+            "description": "Veritabanına ulaşılamıyor.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
           }
         },
         "security": []
@@ -2626,6 +2636,550 @@
           }
         }
       }
+    },
+    "/api/session": {
+      "get": {
+        "operationId": "getSession",
+        "summary": "Geçerli oturum (JWT) bilgisi",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionInfo"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/session/logout-all": {
+      "post": {
+        "operationId": "logoutAll",
+        "summary": "Hesabın bütün token’larını iptal et (her yerden çıkış)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "revoked": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "revoked"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {},
+                "required": []
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/overview": {
+      "get": {
+        "operationId": "adminOverview",
+        "summary": "Admin özeti (admin, super admin)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverview"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/admin/volunteers": {
+      "get": {
+        "operationId": "adminVolunteers",
+        "summary": "Gönüllü kaydı ve doğrulama durumu",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolunteerRegister"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/admin/volunteers/{id}": {
+      "post": {
+        "operationId": "updateVolunteer",
+        "summary": "Gönüllüyü doğrula, sertifika tarihi, uygunluk",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolunteerRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VolunteerPatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "summary": "Çalışma ayarları",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SettingsView"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "post": {
+        "operationId": "updateSettings",
+        "summary": "Ayarları değiştir (super admin)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsPatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/sms-gateway": {
+      "get": {
+        "operationId": "smsGatewayStatus",
+        "summary": "Android SMS ağ geçidinin durumu (super admin)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GatewayStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/admin/accounts": {
+      "get": {
+        "operationId": "listAccounts",
+        "summary": "Hesaplar (super admin)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountList"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAccount",
+        "summary": "Hesap aç (super admin)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountInput"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/admin/accounts/{id}": {
+      "post": {
+        "operationId": "updateAccount",
+        "summary": "Hesabı güncelle: ad, PIN, devre dışı (super admin)",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Başarılı.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccountPatch"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/sms/inbound": {
+      "post": {
+        "operationId": "inboundSms",
+        "summary": "Android SMS ağ geçidi webhook’u: kodlu SMS’ten vaka açar",
+        "security": [],
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InboundSms"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "İşlendi (yinelenen veya kod olmayan SMS).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundResult"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Yeni vaka.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InboundResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
     }
   },
   "x-websocket": {
@@ -2705,7 +3259,8 @@
           "status": {
             "type": "string",
             "enum": [
-              "ok"
+              "ok",
+              "degraded"
             ]
           },
           "mode": {
@@ -2713,11 +3268,20 @@
             "enum": [
               "demo"
             ]
+          },
+          "database": {
+            "type": "string",
+            "enum": [
+              "up",
+              "down"
+            ],
+            "description": "PostgreSQL erişilebilir mi (SELECT 1)."
           }
         },
         "required": [
           "status",
-          "mode"
+          "mode",
+          "database"
         ]
       },
       "DemoCredentials": {
@@ -2765,44 +3329,11 @@
         "properties": {
           "id": {
             "type": "string",
-            "enum": [
-              "patient-1",
-              "patient-2",
-              "volunteer-1",
-              "volunteer-2",
-              "volunteer-3",
-              "volunteer-4",
-              "volunteer-5",
-              "volunteer-6",
-              "volunteer-7",
-              "volunteer-8",
-              "volunteer-9",
-              "dispatcher-1",
-              "driver-1",
-              "driver-2",
-              "driver-3",
-              "driver-4",
-              "driver-5",
-              "medic-1",
-              "medic-2",
-              "medic-3",
-              "medic-4",
-              "medic-5",
-              "hospital-1",
-              "hospital-2",
-              "hospital-3"
-            ]
+            "pattern": "^[a-z][a-z0-9-]{2,31}$",
+            "description": "Hesap kimliği (fixture veya süper admin tarafından açılan)."
           },
           "role": {
-            "type": "string",
-            "enum": [
-              "patient",
-              "volunteer",
-              "dispatcher",
-              "driver",
-              "medic",
-              "hospital"
-            ]
+            "$ref": "#/components/schemas/Role"
           }
         },
         "required": [
@@ -2815,10 +3346,27 @@
         "additionalProperties": false,
         "properties": {
           "token": {
-            "type": "string"
+            "type": "string",
+            "description": "HS256 imzalı JWT (header.payload.signature). Opak Bearer olarak taşıyın."
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
           },
           "actor": {
             "$ref": "#/components/schemas/Actor"
+          },
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "lang": {
             "type": "string",
@@ -2828,11 +3376,20 @@
               "en"
             ],
             "description": "Oturum dili (seçilmediyse varsayılan tk)."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "JWT bitişi (12 saat)."
           }
         },
         "required": [
           "token",
-          "actor"
+          "tokenType",
+          "actor",
+          "displayName",
+          "lang",
+          "expiresAt"
         ]
       },
       "Category": {
@@ -3821,11 +4378,11 @@
           },
           "number": {
             "type": "string",
-            "description": "EMS_SMS_NUMBER değeri, varsayılan 03."
+            "description": "Ambulans numarası (Türkmenistan: 03); super admin ayarlarından değişebilir."
           },
           "numberNeedsVerification": {
             "type": "boolean",
-            "const": true
+            "description": "false: 03 ekip tarafından doğrulandı."
           },
           "priority": {
             "$ref": "#/components/schemas/Priority"
@@ -5017,17 +5574,21 @@
       "FamilyConsent": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "consent"
-        ],
         "properties": {
           "consent": {
             "type": "boolean",
             "enum": [
               true
             ]
+          },
+          "send": {
+            "type": "boolean",
+            "description": "true: Android SMS ağ geçidiyle gerçekten gönder."
           }
-        }
+        },
+        "required": [
+          "consent"
+        ]
       },
       "FamilyNotification": {
         "type": "object",
@@ -5074,6 +5635,9 @@
           "smsUri": {
             "type": "string",
             "description": "sms:<telefon>?body=<metin>"
+          },
+          "delivery": {
+            "$ref": "#/components/schemas/Delivery"
           }
         },
         "additionalProperties": false
@@ -6320,6 +6884,746 @@
                 }
               }
             }
+          }
+        }
+      },
+      "Role": {
+        "type": "string",
+        "enum": [
+          "patient",
+          "volunteer",
+          "dispatcher",
+          "driver",
+          "medic",
+          "hospital",
+          "admin",
+          "superadmin"
+        ]
+      },
+      "SessionInfo": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "tk",
+              "ru",
+              "en"
+            ]
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "actor",
+          "displayName",
+          "lang",
+          "expiresAt"
+        ]
+      },
+      "Delivery": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "channel",
+          "status"
+        ],
+        "properties": {
+          "channel": {
+            "type": "string",
+            "enum": [
+              "gateway",
+              "none"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "failed",
+              "disabled",
+              "no_recipient"
+            ]
+          },
+          "gatewayId": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "AdminOverview": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "synthetic": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "cases": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "active": {
+                "type": "integer"
+              },
+              "byStatus": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "activeByPriority": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
+            },
+            "required": [
+              "total",
+              "active",
+              "byStatus",
+              "activeByPriority"
+            ]
+          },
+          "brigades": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "busy": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "busy"
+            ]
+          },
+          "hospitals": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "volunteers": {
+            "$ref": "#/components/schemas/VolunteerSummary"
+          },
+          "liveConnections": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "byRole": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              }
+            },
+            "required": [
+              "total",
+              "byRole"
+            ]
+          },
+          "recentActivity": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "seq": {
+                  "type": "integer"
+                },
+                "caseId": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "actorId": {
+                  "type": "string"
+                },
+                "action": {
+                  "type": "string"
+                },
+                "at": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "seq",
+                "caseId",
+                "actorId",
+                "action",
+                "at"
+              ]
+            }
+          }
+        },
+        "required": [
+          "synthetic",
+          "generatedAt",
+          "cases",
+          "brigades",
+          "hospitals",
+          "volunteers",
+          "liveConnections",
+          "recentActivity"
+        ]
+      },
+      "VolunteerSummary": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "type": "integer"
+          },
+          "eligible": {
+            "type": "integer"
+          },
+          "onCase": {
+            "type": "integer"
+          },
+          "unverified": {
+            "type": "integer"
+          },
+          "certExpired": {
+            "type": "integer"
+          },
+          "unavailable": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "eligible",
+          "onCase",
+          "unverified",
+          "certExpired",
+          "unavailable"
+        ]
+      },
+      "VolunteerRecord": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "verified",
+          "certExpires",
+          "certValid",
+          "available",
+          "disabled",
+          "position",
+          "state",
+          "stateLabel",
+          "stats"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "certExpires": {
+            "type": "string",
+            "format": "date"
+          },
+          "certValid": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "position": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "eligible",
+              "on_case",
+              "unverified",
+              "cert_expired",
+              "unavailable",
+              "disabled"
+            ]
+          },
+          "stateLabel": {
+            "type": "string"
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "assignment": {
+            "type": "string",
+            "enum": [
+              "cpr",
+              "aed"
+            ]
+          },
+          "stats": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "accepted": {
+                "type": "integer"
+              },
+              "completed": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "accepted",
+              "completed"
+            ]
+          }
+        }
+      },
+      "VolunteerRegister": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "synthetic": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "summary": {
+            "$ref": "#/components/schemas/VolunteerSummary"
+          },
+          "volunteers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VolunteerRecord"
+            }
+          }
+        },
+        "required": [
+          "today",
+          "synthetic",
+          "summary",
+          "volunteers"
+        ]
+      },
+      "VolunteerPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "verified": {
+            "type": "boolean"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "certExpires": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "simulationEnabled": {
+            "type": "boolean"
+          },
+          "demoResetEnabled": {
+            "type": "boolean"
+          },
+          "smsNumber": {
+            "type": "string",
+            "description": "Ambulans numarası; Türkmenistan: 03."
+          },
+          "locked": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "simulationEnabled": {
+                "type": "boolean"
+              },
+              "demoResetEnabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "simulationEnabled",
+              "demoResetEnabled"
+            ]
+          }
+        },
+        "required": [
+          "simulationEnabled",
+          "demoResetEnabled",
+          "smsNumber",
+          "locked"
+        ]
+      },
+      "SettingsView": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "simulationEnabled": {
+            "type": "boolean"
+          },
+          "demoResetEnabled": {
+            "type": "boolean"
+          },
+          "smsNumber": {
+            "type": "string",
+            "description": "Ambulans numarası; Türkmenistan: 03."
+          },
+          "locked": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "simulationEnabled": {
+                "type": "boolean"
+              },
+              "demoResetEnabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "simulationEnabled",
+              "demoResetEnabled"
+            ]
+          },
+          "smsGateway": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "configured": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "configured"
+            ]
+          }
+        },
+        "required": [
+          "simulationEnabled",
+          "demoResetEnabled",
+          "smsNumber",
+          "locked",
+          "smsGateway"
+        ]
+      },
+      "SettingsPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "simulationEnabled": {
+            "type": "boolean"
+          },
+          "demoResetEnabled": {
+            "type": "boolean"
+          },
+          "smsNumber": {
+            "type": "string"
+          }
+        }
+      },
+      "Account": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "$ref": "#/components/schemas/Role"
+          },
+          "roleLabel": {
+            "type": "string"
+          },
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "fixture": {
+            "type": "boolean"
+          },
+          "ownPin": {
+            "type": "boolean",
+            "description": "false: ortak demo PIN (2026) geçerli."
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "liveConnections": {
+            "type": "integer",
+            "description": "Açık WebSocket bağlantıları."
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "roleLabel",
+          "displayName",
+          "disabled",
+          "fixture",
+          "ownPin",
+          "createdAt",
+          "liveConnections"
+        ]
+      },
+      "AccountList": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "role": {
+                  "$ref": "#/components/schemas/Role"
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "role",
+                "label"
+              ]
+            }
+          },
+          "creatableRoles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Role"
+            }
+          },
+          "accounts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Account"
+            }
+          }
+        },
+        "required": [
+          "roles",
+          "creatableRoles",
+          "accounts"
+        ]
+      },
+      "AccountInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "role",
+          "pin"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{2,31}$"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "superadmin",
+              "dispatcher"
+            ]
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "pin": {
+            "type": "string",
+            "pattern": "^[0-9]{4,12}$"
+          }
+        }
+      },
+      "AccountPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "pin": {
+            "type": "string",
+            "pattern": "^[0-9]{4,12}$"
+          },
+          "disabled": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GatewayStatus": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "configured",
+          "webhookPath",
+          "webhookSecretSet"
+        ],
+        "properties": {
+          "configured": {
+            "type": "boolean"
+          },
+          "reachable": {
+            "type": "boolean"
+          },
+          "httpStatus": {
+            "type": "integer"
+          },
+          "latencyMs": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "webhookPath": {
+            "type": "string"
+          },
+          "webhookSecretSet": {
+            "type": "boolean"
+          }
+        }
+      },
+      "InboundSms": {
+        "type": "object",
+        "description": "SMS Gateway for Android webhook gövdesi (sms:received).",
+        "properties": {
+          "event": {
+            "type": "string"
+          },
+          "payload": {
+            "type": "object",
+            "properties": {
+              "messageId": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "phoneNumber": {
+                "type": "string"
+              },
+              "receivedAt": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "InboundResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "accepted"
+        ],
+        "properties": {
+          "accepted": {
+            "type": "boolean"
+          },
+          "ignored": {
+            "type": "boolean"
+          },
+          "created": {
+            "type": "boolean"
+          },
+          "caseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/Priority"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reasonCode": {
+            "type": "string"
           }
         }
       }

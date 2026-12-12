@@ -1,6 +1,6 @@
 # API rehberi
 
-Temel adres yerel geliştirmede `http://127.0.0.1:3001`. Korunan uçlara `Authorization: Bearer <token>` gönderin. JSON gövdesi olan isteklerde `Content-Type: application/json` kullanın. Oturum anahtarı yalnız ilgili rol oturumunda tutulur. Demo anahtarının süresi 12 saattir. Backend yeniden başlayınca bellek içi oturumlar sona erer. Her aktör en çok 20 açık oturum tutar: 21. girişte o aktörün en eski oturumu kapanır, diğer cihazlar etkilenmez (bir cihazdaki giriş döngüsü sahnedeki diğer cihazları kilitleyemez). Sahne provasından önce kullandığınız her cihazda ilgili aktörle oturum açın.
+Temel adres yerel geliştirmede `http://127.0.0.1:3001`. Korunan uçlara `Authorization: Bearer <token>` gönderin. JSON gövdesi olan isteklerde `Content-Type: application/json` kullanın. Token bir **JWT**'dir (HS256, `header.payload.signature`). İstemci onu opak bir Bearer değeri olarak taşır, içini okumak zorunda değildir. Süresi 12 saattir. İmza anahtarı `JWT_SECRET` ortam değişkeninden (en az 32 karakter) veya ilk açılışta üretilip veritabanında (`server_secrets`) saklanan anahtardan gelir. Bu yüzden **backend yeniden başlasa da oturumlar düşmez**. Sunucu her istekte imzayı, süreyi ve hesabın durumunu denetler: hesap kapatılırsa, PIN değişirse veya `POST /api/session/logout-all` çağrılırsa hesabın `token_version` değeri artar, eski bütün token'lar 401 alır ve açık WebSocket bağlantıları `1008` ile kapanır. Durumsuz olduğu için oturum sayısı sınırı yoktur, bir cihazdaki giriş döngüsü diğer cihazları etkilemez.
 
 Sahne akışının tamamı `backend/scripts/demo-walkthrough.sh` ile Türkmence bir döküm halinde prova edilir (bash, curl ve node). Betik önce demoyu sıfırlar, her adımı ilgili cihazın oturumuyla çalıştırır ve ilk başarısız adımda sıfırdan farklı kodla çıkar. `SPEED=20` hızlı kontrol, varsayılan sahne hızıdır.
 
@@ -10,15 +10,24 @@ Sahne akışının tamamı `backend/scripts/demo-walkthrough.sh` ile Türkmence 
 | `PORT` | `3001` |
 | `DATABASE_URL` | `postgres://altyn:altyn_demo@127.0.0.1:54329/altyn_minut` |
 | `CORS_ORIGIN` | `http://localhost:5173`, `http://127.0.0.1:5173` |
-| `EMS_SMS_NUMBER` | `03` (çevrimdışı SMS kodunun gönderileceği numara, doğrulanmalıdır) |
+| `EMS_SMS_NUMBER` | `03` (Türkmenistan'da ambulans numarası, ekip doğruladı) |
 | `DEMO_RESET` | `1`. `0` ise `POST /api/demo/reset` 403 döner |
 | `DEMO_SIMULATION` | `1`. `0` ise `POST /api/demo/simulation` 403 döner |
+| `JWT_SECRET` | Yok. Verilirse en az 32 karakter; verilmezse ilk açılışta üretilip veritabanında saklanır |
+| `PANEL_DIR` | `frontend/`. Web paneli backend'in kendisi sunar (`http://<host>:3001/`) |
+| `SMS_GATEWAY_URL` | Yok. Android "SMS Gateway for Android" telefonunun yerel adresi, ör. `http://192.168.1.20:8080` |
+| `SMS_GATEWAY_USER`, `SMS_GATEWAY_PASSWORD` | Telefondaki uygulamanın gösterdiği kullanıcı ve parola |
+| `SMS_GATEWAY_FORMAT` | `textMessage` (güncel uygulama). Eski sürümler için `message` |
+| `SMS_WEBHOOK_SECRET` | Yok. En az 16 karakter; gelen SMS webhook'u `?secret=` ile bunu taşımalıdır |
+| `SMS_WEBHOOK_SIGNING_KEY` | İsteğe bağlı. Verilirse `X-Signature` (HMAC-SHA256, gövde + `X-Timestamp`) doğrulanır |
+
+`EMS_SMS_NUMBER`, `DEMO_RESET` ve `DEMO_SIMULATION` başlangıç değerleridir; super admin bunları panelden (`/api/admin/settings`) değiştirebilir. Ortamda `0` verilen bir anahtar panelden açılamaz.
 
 `backend/.env.example` örnek ortam dosyasıdır. `backend/.env` içindeki ayarlar başlatma, şema geçişi ve test komutlarında yüklenir. Kabukta tanımlanan değişkenler önceliklidir. `CORS_ORIGIN` değişkeni verilirse varsayılan listenin yerini alır. Birden çok origin değerini virgülle ayırın.
 
 ## Demo aktörleri
 
-Her aktörün PIN'i `2026`. Sahne senaryosundaki cihaz eşlemesi `GET /api/demo/scenario` ile alınır, arayüzde sabit yazılmaz.
+Fixture hesapların PIN'i `2026`; super admin bir hesaba kendi PIN'ini verebilir (scrypt ile saklanır, hiçbir yanıtta dönmez). Sahne senaryosundaki cihaz eşlemesi `GET /api/demo/scenario` ile alınır, arayüzde sabit yazılmaz.
 
 | Rol | Aktör kimlikleri |
 | --- | --- |
@@ -28,6 +37,9 @@ Her aktörün PIN'i `2026`. Sahne senaryosundaki cihaz eşlemesi `GET /api/demo/
 | `driver` | `driver-1` … `driver-5` (`driver-N` yalnız `brigade-N` ekibine bağlı) |
 | `medic` | `medic-1` … `medic-5` (`medic-N` yalnız `brigade-N` ekibine bağlı) |
 | `hospital` | `hospital-1`, `hospital-2`, `hospital-3` (açık eşleme: aktör → tesis) |
+| `admin` | `admin-1`: dispeçerin operasyon görünümünü yalnız okur (hasta–dispeçer mesajları hariç), analitik, audit, gönüllü kaydı |
+| `superadmin` | `superadmin-1`: admin'in her şeyi, ek olarak hesaplar, ayarlar, SMS ağ geçidi, demo sıfırlama ve simülasyon |
+| sistem | `sms-inbox`: SMS ile gelen çağrıların sahibi hasta hesabı, giriş yapamaz |
 
 Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 
@@ -40,15 +52,17 @@ Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 Örnek yanıt gövdesi.
 
 ```json
-{"token":"<token>","actor":{"id":"patient-1","role":"patient"},"lang":"tk"}
+{"token":"<jwt>","tokenType":"Bearer","actor":{"id":"patient-1","role":"patient"},"displayName":null,"lang":"tk","expiresAt":"2026-12-13T05:00:00.000Z"}
 ```
 
 ## Endpoint tablosu
 
 | Yöntem ve yol | Gövde | Erişim ve sonuç |
 | --- | --- | --- |
-| `GET /health` | | Sağlık kontrolü |
-| `POST /api/demo/session` | `{actorId, pin, lang?}` | Demo oturumu açar. `lang` oturum dilidir |
+| `GET /health` | | Sağlık kontrolü: `{status, mode, database}`. PostgreSQL cevap vermezse `503` ve `status: degraded` |
+| `POST /api/demo/session` | `{actorId, pin, lang?}` | Oturum açar, JWT döner. Kapatılmış hesap doğru PIN ile `403 error.account_disabled`, yanlış PIN veya bilinmeyen hesap `401` |
+| `GET /api/session` | | Geçerli oturum: `{actor, displayName, lang, expiresAt}` |
+| `POST /api/session/logout-all` | Boş | Hesabın bütün token'larını iptal eder, açık WebSocket'leri kapatır |
 | `GET /api/demo/scenario` | | Herkese açık. Sahne konumu, açılış harita görünümü (`map`), dürüstlük etiketleri (`labels`), cihaz aktörleri, arrest cevapları, NEWS2 = 8 veren ölçüm örneği (`vitals`), geçmiş araması ve beklenen davetler |
 | `GET /api/roster` | | Role uygun ekip, hastane ve AED fixture kayıtları |
 | `GET /api/map/layers` | | Role göre statik harita katmanları (aşağıda "Harita") |
@@ -57,9 +71,9 @@ Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 | `POST /api/cases/sms-code` | `{category, conscious, breathing, redFlag, location}` | Hasta, çevrimdışı SMS kodunu alır. Kayıt oluşturmaz |
 | `POST /api/cases/sync` | Vaka gövdesi + `createdOffline` | Hasta, çevrimdışı kaydedilen çağrıyı `source: sms` ile gönderir |
 | `GET /api/message-presets` | | Rolün hazır mesaj listesi (hasta, dispeçer) |
-| `GET /api/analytics` | | Dispeçer: sayımlar ve audit zamanlarından süreler |
-| `GET /api/audit?caseId=` | | Dispeçer: en yeni 1000 audit kaydı (eskiden yeniye), `truncated` daha eski kayıt atlandığını söyler. `caseId` tam UUID olmalı, aksi halde 400 |
-| `POST /api/demo/reset` | Boş | Dispeçer: demo verisini sıfırlar ve fixture kayıtlarını yeniden yükler. `DEMO_RESET=0` ise 403 |
+| `GET /api/analytics` | | Dispeçer, admin, super admin: sayımlar ve audit zamanlarından süreler |
+| `GET /api/audit?caseId=` | | Dispeçer, admin, super admin: en yeni 1000 audit kaydı (eskiden yeniye), `truncated` daha eski kayıt atlandığını söyler. `caseId` tam UUID olmalı, aksi halde 400 |
+| `POST /api/demo/reset` | Boş | Dispeçer veya super admin: demo verisini sıfırlar ve fixture kayıtlarını yeniden yükler. Hesaplar ve ayarlar kalır. Ayar kapalıysa 403 |
 | `GET /api/cases/:id` | | Erişilebilir bir vakanın rol görünümü |
 | `POST /api/cases/:id/accept` | Boş | Davet edilen gönüllü çağrıyı kabul eder. Hastane hazır olduktan veya ekip `handover` dedikten sonra `409 error.volunteers_released` |
 | `POST /api/cases/:id/decline` | Boş | Davet edilen gönüllü reddeder. Vaka görünümünden kalkar. Tekrar veya kapanmış vakada değişiklik yapmaz, denetime yazılmaz |
@@ -81,13 +95,23 @@ Aşağıdaki gövde `POST /api/demo/session` için örnektir.
 | `POST /api/cases/:id/history/search` | `{firstName, lastName}` | Atanan sağlık personeli. Yalnız demo kimlikli adaylar döner, tıbbi veri yok |
 | `POST /api/cases/:id/history/confirm` | `{demoId, consent:true}` | Geçmiş girdilerini açar (kaynak ve tarihle), onam denetime yazılır |
 | `POST /api/cases/:id/history/share` | `{entryIds}` | Seçilen girdileri ön bildirime ekler, hastane yalnız bunları görür. Boş liste paylaşımı kaldırır |
-| `POST /api/cases/:id/family-notification` | `{consent:true}` | Hazır SMS metni (yalnız hastane adı, tıbbi ayrıntı yok), denetime yazılır |
+| `POST /api/cases/:id/family-notification` | `{consent:true, send?}` | Hazır SMS metni (yalnız hastane adı, tıbbi ayrıntı yok), denetime yazılır. `send: true` ve acil kişi varsa Android ağ geçidiyle gerçekten gönderilir; yanıtta `delivery: {channel, status}` (`queued`, `failed`, `disabled`, `no_recipient`). Telefon cevap vermese de istek başarılıdır |
 | `POST /api/medical-id/qr` | `{medicalId}` | Hasta: QR çıkartması için `AM1:` yükünü üretir (`{payload, format, synthetic, note}`). Kayıt oluşturmaz, yalnız kurgusal veri basılmalıdır |
 | `POST /api/cases/:id/medical-id` | `{medicalId, consent:true}` veya `{consent:false}` | Vaka sahibi hasta, kapanmamış vakaya tıbbi kimlik ekler veya onayı geri çekip saklanan veriyi siler. Denetime yazılır (veri yazılmaz) |
-| `POST /api/demo/simulation` | `{caseId, action: start\|stop, speed?: 1..20}` | Dispeçer: sunucu tarafı hareket simülatörünü başlatır veya durdurur. `DEMO_SIMULATION=0` ise 403 |
-| `GET /api/prepositioning?hour=0..23` | | Dispeçer: saat başına beklenen talep ve boş ekipler için ön konumlandırma önerisi (tahmin, karar desteği) |
+| `POST /api/demo/simulation` | `{caseId, action: start\|stop, speed?: 1..20}` | Dispeçer veya super admin: sunucu tarafı hareket simülatörünü başlatır veya durdurur. `DEMO_SIMULATION=0` ise 403 |
+| `GET /api/prepositioning?hour=0..23` | | Dispeçer, admin, super admin: saat başına beklenen talep ve boş ekipler için ön konumlandırma önerisi (tahmin, karar desteği) |
 | `POST /api/hospitals/me/capabilities` | `{capabilities?: {cardiology: bool, …}, load?}` | Hastane aktörü kendi tesisinin yetkinlik ve yoğunluk durumunu günceller, veritabanında saklanır. Yanıtta çevrilmiş `capabilityLabels` ve `loadLabel` |
-| `/api/events` | WebSocket | İlk mesajda demo oturumu doğrulanır |
+| `GET /api/admin/overview` | | Admin, super admin: aktif vakalar, ekipler, hastane yükleri, gönüllü özeti, canlı bağlantılar, son hareketler |
+| `GET /api/admin/volunteers` | | Admin, super admin: gönüllü kaydı (doğrulama, sertifika, uygunluk, aktif görev, istatistik) |
+| `POST /api/admin/volunteers/:id` | `{verified?, certExpires?, available?}` | Admin, super admin: bir sonraki davetten itibaren geçerlidir, denetime yazılır |
+| `GET /api/admin/settings` | | Admin, super admin: `{simulationEnabled, demoResetEnabled, smsNumber, locked, smsGateway}` |
+| `POST /api/admin/settings` | `{simulationEnabled?, demoResetEnabled?, smsNumber?}` | Super admin. Sıfırlamada korunur |
+| `GET /api/admin/accounts` | | Super admin: hesaplar (`ownPin` yalnız bayrak; PIN veya özet asla dönmez), canlı bağlantı sayısı |
+| `POST /api/admin/accounts` | `{id, role: admin\|superadmin\|dispatcher, pin, displayName?}` | Super admin hesap açar (201). Var olan kimlik 409 |
+| `POST /api/admin/accounts/:id` | `{displayName?, pin?, disabled?}` | Super admin. PIN değişikliği ve kapatma o hesabın token'larını iptal eder. Kendini kapatma ve son super admin'i kapatma 409 |
+| `GET /api/admin/sms-gateway` | | Super admin: Android telefonunun erişilebilirliği (`/health` yoklaması), webhook yolu, gizli anahtarın tanımlı olup olmadığı |
+| `POST /api/sms/inbound?secret=` | SMS Gateway webhook gövdesi | Bearer gerekmez, gizli anahtar gerekir. `sms:received` olayındaki `AM …` kodlu SMS'ten `source: sms` vaka açar (201). Öncelik metindeki değerden değil, cevaplardan sunucuda hesaplanır. Aynı mesaj kimliği tekrar gelirse aynı vaka döner (200). Kod olmayan SMS `200 {accepted:false}` döner, böylece telefon sonsuza dek yeniden denemez. Gönderenin numarası saklanmaz |
+| `/api/events` | WebSocket | İlk mesajda oturum (JWT) doğrulanır |
 
 ## Dil seçimi ve yerelleştirme
 
@@ -325,13 +349,13 @@ REST hata gövdesinin biçimi `{"error":{"code":"NOT_FOUND","message":"Resurs ta
 | 413 | `PAYLOAD_TOO_LARGE` · İstek gövdesi 8192 baytı aşıyor |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` · JSON gövde için `application/json` gerekiyor |
 | 500 | `INTERNAL_ERROR` · Beklenmeyen sunucu hatası |
-| 503 | `SESSION_LIMIT` · Demo oturum kapasitesi dolu |
+| 503 | `/health`: veritabanına ulaşılamıyor (`database: down`) |
 
 ## Saha, gönüllü ve demo işlemleri
 
 **Gönüllü daveti.** Şüpheli arrest vakasında vaka oluşurken davet listesi bir kez hesaplanıp saklanır. Uygun gönüllü: müsait, doğrulanmış, CPR sertifikası geçerli (son gün dahil, Asia/Ashgabat tarihi), vakaya en fazla 800 m. En yakından başlayarak en çok 4 kişi. Birinci kabul `cpr` alır. İkinci kabul, açık bir AED üzerinden (gönüllü → AED → hasta, 7 km/sa) ambulans ETA'sından en az 1 dakika hızlıysa `aed`, değilse ikinci `cpr` olur. Ambulans ETA'sı: ekip atanmışsa son konumundan, atanmamışsa en yakın boş ekip fixture'ından, düz mesafe × 1,35, vakanın önceliğine göre 45 km/sa (P1) veya 35 km/sa (ekip önerisiyle aynı kural). En çok 3 kabul. Üçüncü kabulden, hastane hazır olduktan veya ekip `handover` dedikten sonra yanıt vermemiş davetliler `released` görünümü alır ("Sag boluň. Bu çagyryşa ýeterlik meýletinçi barýar, siz boşadyldyňyz.") ve konumu görmez. Reddeden gönüllü vakayı artık görmez. `volunteer-status` hasta, dispeçer ve atanan sağlık personeline yansır. Hastaya kimlik gösterilmez.
 
-**Çevrimdışı akış.** `POST /api/cases/sms-code` yanıtı `{text, humanText, humanTextCode, number, numberNeedsVerification: true, priority, suspectedArrest, triageReason, triageReasonCode, triageReasonFactors}`. Örnek metin `AM H P1 37.93800,58.39500 C0 B0 R?`. Alanlar: kategori kodu (H heart, T trauma, C child, P pregnancy, O other), öncelik, koordinat, bilinç (`C1` evet, `C0` hayır, `C?` bilinmiyor), nefes (`B1` normal, `B2` zor, `B0` yok, `B?`), kırmızı bayrak (`R1`, `R0`, `R?`). `number` değeri `EMS_SMS_NUMBER` ortam değişkeninden gelir, varsayılan `03` ve doğrulanmalıdır. Ağ dönünce `POST /api/cases/sync` aynı gövdeye ISO 8601 `createdOffline` ekler (gelecekte olamaz). `Idempotency-Key` zorunludur ve vaka `source: sms` ile açılır.
+**Çevrimdışı akış.** `POST /api/cases/sms-code` yanıtı `{text, humanText, humanTextCode, number, numberNeedsVerification: false, priority, suspectedArrest, triageReason, triageReasonCode, triageReasonFactors}`. Örnek metin `AM H P1 37.93800,58.39500 C0 B0 R?`. Alanlar: kategori kodu (H heart, T trauma, C child, P pregnancy, O other), öncelik, koordinat, bilinç (`C1` evet, `C0` hayır, `C?` bilinmiyor), nefes (`B1` normal, `B2` zor, `B0` yok, `B?`), kırmızı bayrak (`R1`, `R0`, `R?`). `number` değeri super admin ayarından (başlangıçta `EMS_SMS_NUMBER`, varsayılan `03`) gelir; `numberNeedsVerification` artık `false`'tur (03 ekip tarafından doğrulandı). Ağ dönünce `POST /api/cases/sync` aynı gövdeye ISO 8601 `createdOffline` ekler (gelecekte olamaz). `Idempotency-Key` zorunludur ve vaka `source: sms` ile açılır.
 
 **Hazır mesajlar.** Hasta ön ayarları: `door_open`, `floor_n` (`number` 1–30), `cant_speak`, `alone`, `child_present`. Dispeçer ön ayarları: `help_coming`, `unlock_door`, `which_floor`, `stay_calm`, `start_cpr`. Metinleri seçilen dilde `GET /api/message-presets` verir. Serbest metin yoktur. Gönüllü, sürücü ve hastane mesajları görmez.
 
@@ -344,3 +368,9 @@ REST hata gövdesinin biçimi `{"error":{"code":"NOT_FOUND","message":"Resurs ta
 **Analitik.** `GET /api/analytics` yanıtı: `totals`, `byCategory`, `byPriority`, `byHour` (Asia/Ashgabat saati), `intervals` (`callToDispatch`, `dispatchToArrival`, `arrivalToHandover`, `callToClose`, her biri `{count, medianSeconds}`), `volunteers` (`timeToFirstVolunteer`, `timeToAed`), `cprBeforeAmbulance` (`{suspectedArrests, withCprBeforeAmbulance, percent}`) ve vaka başına `cases`. Süreler audit zamanlarından üretilir, eksik adım `null` verir. İptal edilen vakalar şüpheli arrest yüzdesine girmez. CPR başlangıcı kaydı olup ambulans varışı kaydı yoksa CPR "önce" sayılır. Audit kayıtlarında `detail` JSON alanı bulunur.
 
 [Makinece okunabilir REST sözleşmesi ve WebSocket mesajları](openapi.json) · [OpenAPI 3.1.1](https://spec.openapis.org/oas/v3.1.1.html)
+
+## Web panel ve Android SMS ağ geçidi
+
+Backend, `frontend/` klasöründeki web paneli kendisi sunar: tarayıcıda `http://<dizüstü-ip>:3001/` açılır. Panel derleme adımı, CDN veya dış yazı tipi kullanmaz (Leaflet `frontend/vendor/leaflet` içindedir), bu yüzden internetsiz sahne ağında da çalışır. Yalnız harita döşemeleri (OpenStreetMap) internet ister; erişilemezse işaretçiler ve rotalar ızgaralı zeminde çizilmeye devam eder. HTML yanıtları sıkı bir Content-Security-Policy taşır. Rollere göre ekranlar: dispeçer (canlı kuyruk, harita, öneri, sevk, simülasyon, mesaj, öncelik, iptal, kapatma), sağlık personeli (vital bulgular ve NEWS2, hastane seçimi, geçmiş, aile bildirimi, ekip durumu), hastane (ön bildirimler, "Taýýar, garaşýarys ✓", yetenek panosu), admin (özet, analitik, gönüllüler, ön konumlandırma, audit, salt okunur çağrılar), super admin (ek olarak hesaplar ve ayarlar). Hasta, gönüllü ve sürücü mobil uygulamayı kullanır.
+
+Android ağ geçidi isteğe bağlıdır. Sürekli açık bir telefona "SMS Gateway for Android" kurulur ve "Local server" modu açılır. Backend `SMS_GATEWAY_URL`, `SMS_GATEWAY_USER`, `SMS_GATEWAY_PASSWORD` ve `SMS_WEBHOOK_SECRET` ile başlatılır. Telefonda `sms:received` webhook'u `http://<dizüstü-ip>:3001/api/sms/inbound?secret=<gizli>` adresine kaydedilir. Böylece internetsiz bir hastanın hazırladığı kodlu SMS gerçek vaka açar, aile bildirimi de gerçek SMS olarak gider. Uygulamanın gövde biçimi sürüme göre değişebilir; kurulumdan sonra panelin Ayarlar ekranındaki durum ve bir deneme SMS'i ile doğrulayın. Kaynak: [SMS Gateway for Android](https://docs.sms-gate.app/features/webhooks/).

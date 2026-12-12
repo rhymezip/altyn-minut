@@ -29,6 +29,9 @@ Telefonla prova için Vite'ı yerel ağda dinlet. Telefonda açılan sayfa ve AP
 5. **Tıbbi kimlik** isteğe bağlıdır ve onamla gider.
 6. **Harita verisi hazır gelir.** Vaka görünümündeki `responders[]` her işaretçi için `route`, `etaSeconds`, `etaMinutes`, `arrived`, `bearing`, `markerId` ve çevrilmiş `label` taşır. Statik katmanlar `GET /api/map/layers`, açılış görünümü `scenario.map`. Arayüzde mesafe veya süre hesaplama.
 7. **Dürüstlük etiketleri sunucudan gelir.** `scenario.labels` (karar desteği, kurgusal veri, simülasyon, tahmin, rota tahmini) ve önerilerdeki `decisionSupport` metnini ilgili ekranda göster (kural 6.6, 8.4).
+8. **Token bir JWT'dir.** Değişen bir şey yok: opak Bearer olarak sakla ve gönder. Yeni olan: backend yeniden başlasa da token geçerli kalır (sahnede yeniden giriş gerekmez). Giriş yanıtına `tokenType`, `displayName` ve `expiresAt` eklendi. 401 veya WebSocket `1008` hesabın kapatıldığı ya da PIN'in değiştiği anlamına da gelebilir: giriş ekranına dön.
+9. **`/health` artık veritabanına da bakar:** `{status, mode, database}`, PostgreSQL yoksa 503. "Serwer elýeterli däl" göstergesi için uygundur.
+10. **Dispeçer, sağlık personeli ve hastane ekranları web panelde.** Backend `http://<dizüstü-ip>:3001/` adresinde bir web panel sunar; stage console yerine projektörde bu panel açılabilir. Mobil uygulamanın kullandığı uçlar değişmedi.
 
 ## Dil
 

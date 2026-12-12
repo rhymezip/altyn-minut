@@ -6,8 +6,10 @@ Altyn Minut, acil çağrıdan hastane devrine kadar hasta, gönüllü, dispeçer
 
 ```mermaid
 flowchart LR
-    UI["React rol ekranları"]
+    UI["Mobil uygulama (hasta, gönüllü, sürücü)"]
+    PANEL["Web panel: dispeçer, sağlık personeli, hastane, admin, super admin"]
     MAP["Leaflet harita"]
+    GW["Android SMS ağ geçidi (isteğe bağlı)"]
     HTTP["Node.js HTTP / TypeScript"]
     AUTH["Oturum ve vaka yetkisi"]
     RULES["Vaka komutları ve geçiş kuralları"]
@@ -18,8 +20,11 @@ flowchart LR
     SIM["Hareket simülatörü (bellek içi)"]
     GEO["Harita geometrisi: rota, ETA, yön (map.ts)"]
 
-    UI -->|"REST / Bearer"| HTTP
-    UI --- MAP
+    UI -->|"REST / Bearer JWT"| HTTP
+    PANEL -->|"REST / Bearer JWT"| HTTP
+    PANEL --- MAP
+    GW -->|"sms:received webhook"| HTTP
+    HTTP -->|"aile SMS'i"| GW
     HTTP --> AUTH
     AUTH --> RULES
     RULES --> DB
@@ -31,10 +36,14 @@ flowchart LR
     SIM -->|"yazma işlemi"| RULES
     GEO --> VIEW
     WS -->|"Yetkili vaka anlık görüntüsü"| UI
+    WS -->|"Yetkili vaka anlık görüntüsü"| PANEL
 ```
 
-- **React arayüzü** ekran yönlendirmesi, giriş formları, harita ve bağlantı durumunu yönetir. Backend durumunu API üzerinden okur. Tarayıcıda hesaplanan görsel öneriler sunucu yetkilerini veya resmi vaka durumunu değiştirmez.
-- **HTTP katmanı** JSON isteklerini doğrular, oturumdan aktörü çıkarır ve komutu ilgili rol ile vaka üzerinde kontrol eder.
+- **Mobil uygulama** (`mobile/`, Expo) hasta, gönüllü ve sürücü ekranlarıdır. Backend durumunu API üzerinden okur. Tarayıcıda veya telefonda hesaplanan görsel öneriler sunucu yetkilerini veya resmi vaka durumunu değiştirmez.
+- **Web panel** (`frontend/`) dispeçer, sağlık personeli, hastane, admin ve super admin ekranlarıdır. Derleme adımı olmayan ES modülleridir ve backend'in kendisi tarafından `/` altında sunulur (aynı origin, CORS yok, CDN yok, internetsiz çalışır; yalnız OpenStreetMap döşemeleri internet ister). HTML yanıtları sıkı Content-Security-Policy taşır. Canlı listeyi aynı WebSocket akışından alır, bağlantı koparsa üstte uyarı bandı gösterir ve kendiliğinden yeniden bağlanır.
+- **HTTP katmanı** JSON isteklerini doğrular, JWT'den aktörü çıkarır ve komutu ilgili rol ile vaka üzerinde kontrol eder.
+- **Kimlik doğrulama** (`auth.ts`, `admin.ts`) HS256 JWT kullanır (bağımlılıksız, `node:crypto`). İmza anahtarı `JWT_SECRET` veya ilk açılışta üretilip `server_secrets` tablosunda saklanan anahtardır; bu yüzden backend yeniden başlasa da cihazların oturumu düşmez. Her istekte imza ve süreden sonra hesap okunur: rol aynı mı, hesap kapalı mı, `token_version` aynı mı. PIN değişikliği, hesap kapatma ve "her yerden çık" sürümü artırır, eski token'lar 401 alır ve açık WebSocket'ler `1008` ile kapanır. Kendi PIN'i olan hesaplar scrypt özetiyle saklanır; diğerleri demo PIN'i (2026) kullanır.
+- **Android SMS ağ geçidi** (`smsGateway.ts`) isteğe bağlıdır. Sürekli açık bir telefon "SMS Gateway for Android" uygulamasıyla gelen SMS'i webhook olarak `/api/sms/inbound`'a iletir (gizli anahtar, isteğe bağlı HMAC imza) ve backend aile bildirimini telefona `POST /message` ile gönderir. Gönderim yazma işleminden sonra yapılır, telefon yavaşsa kilit tutulmaz; numara ve metin denetime yazılmaz.
 - **PostgreSQL** vaka durumunun ortak kaynağıdır. Tek Node.js süreci tüm cihazların komutlarını aynı veri tabanında işler.
 - **Veri görünümü** her HTTP yanıtını ve WebSocket anlık görüntüsünü alıcının rolüne ve vakayla ilişkisine göre üretir. UI'da bir alanı gizlemek yetki kontrolünün parçası sayılmaz.
 - **Yerelleştirme** (`backend/src/i18n/`) insan tarafından okunan her metni `tk` (varsayılan), `ru` ve `en` sözlüklerinden üretir. `en.ts` anahtar kaynağıdır, `tk.ts` ve `ru.ts` aynı anahtarları zorunlu kılan türle yazılır, birim test yer tutucu uyumunu da denetler. Dil önceliği `?lang=` > oturum dili > `Accept-Language` > `tk`. `Cases` sınıfı istek başına dille oluşturulur: veritabanında çevrilmiş metin saklanmaz, gerekçeler ve mesajlar okuma sırasında kayıtlı cevaplardan ve anahtarlardan üretilir. Her metnin yanında makine kodu (`…Code`, `…Params`) ve hata gövdesinde `messageKey` döner. Anlık görüntü önbelleği aktör ve dil çiftine göre tutulur. Türkmence ve Rusça metinlerin ana dili konuşan biri tarafından okunması gerekir (dosya başlığında TODO).
@@ -42,7 +51,7 @@ flowchart LR
 - **Harita geometrisi** (`map.ts`, saf fonksiyonlar) vaka görünümündeki her işaretçi için düz çizgi rota, kalan mesafe, rolün hızıyla ETA, varış bayrağı ve yön üretir. Hızlar simülatörle ve ekip önerisinin ETA kuralıyla aynıdır (ambulans 45/35 km/s ve 1,35 yol katsayısı, gönüllü 7 km/s). Açılış harita görünümü (`scenario.map`) ve rol bazlı statik katmanlar (`GET /api/map/layers`) da buradan ve `cases.ts` içindeki `mapLayers` yöntemiyle üretilir. İşaretçiler aktör kimliği taşımaz, gönüllüler kabul sırasıyla numaralanır.
 - **WebSocket** canlı vaka listesini API ile aynı yetki sınırında taşır. İstemci yeniden bağlandığında sunucudan güncel listeyi alır.
 
-Yerel kurulumda PostgreSQL ayrı bir servis olarak çalışır. Node.js süreci HTTP ve WebSocket bağlantılarını birlikte yönetir. Tek uygulama süreci sayesinde canlı yayın için ek mesaj aracısı gerekmez. Çok süreçli işletim, dağıtık yayın, kalıcı oturumlar ve gerçek kurum entegrasyonları sonraki aşamanın konusudur.
+Yerel kurulumda PostgreSQL ayrı bir servis olarak çalışır. Node.js süreci HTTP ve WebSocket bağlantılarını birlikte yönetir. Tek uygulama süreci sayesinde canlı yayın için ek mesaj aracısı gerekmez. Çok süreçli işletim, dağıtık yayın ve gerçek kurum entegrasyonları sonraki aşamanın konusudur. Oturumlar JWT olduğu için tek süreç yeniden başlatmadan etkilenmez.
 
 ## Vakanın akışı
 
@@ -89,7 +98,7 @@ stateDiagram-v2
 
 | Tablo | İçerik |
 | --- | --- |
-| `actors` | Kurgusal demo aktörleri ve rolleri |
+| `actors` | Kurgusal demo hesapları ve super admin'in açtığı hesaplar: rol, görünen ad, scrypt PIN özeti (isteğe bağlı), kapalı bayrağı, `token_version` (JWT iptali), fixture bayrağı (şema sürümü 6) |
 | `facilities` | Ekip, hastane ve AED fixture kayıtları |
 | `cases` | Vaka durumu, hasta bağı, idempotency anahtarı, konum ve atamalar |
 | `assignments` | Gönüllünün vakaya bağı, CPR veya AED görevi, AED kimliği, aktiflik, debrief yanıtı ve kabul sırası (`seq`, şema sürümü 5; harita etiketleri ve listeler bu sırayı kullanır) |
@@ -104,6 +113,8 @@ stateDiagram-v2
 | `hospital_state` | Hastane yetenek ve doluluk durumu (çalışma zamanı, yeniden başlatmada korunur) |
 | `medical_ids` | QR tıbbi kimlik: vaka başına tek satır (`data` JSONB, `source` app\|qr, zaman). Onay geri çekilince satır silinir, vaka silinince birlikte silinir (şema sürümü 4) |
 | `audit` | Vaka (boş olabilir), aktör, komut, zaman ve `detail` JSON bilgisi |
+| `settings` | Super admin'in çalışma ayarları: simülasyon, demo sıfırlama, SMS numarası (sıfırlamada korunur) |
+| `server_secrets` | `JWT_SECRET` verilmediğinde üretilen JWT imza anahtarı |
 | `schema_versions` | Uygulanmış veritabanı şema geçişleri |
 
 PostgreSQL işlemleri atama, aşama, konum ve denetim izi değişikliklerini aynı işlemde kalıcılaştırır. Yazma komutları (simülatör tikleri, demo sıfırlama ve şema geçişi dahil) işlem kapsamlı PostgreSQL kilidiyle sıraya girer. Sunucu her listeyi tutarlı bir okuma işlemi içinde hazırlar. [node-postgres işlem kılavuzu](https://node-postgres.com/features/transactions)
@@ -118,6 +129,8 @@ PostgreSQL işlemleri atama, aşama, konum ve denetim izi değişikliklerini ayn
 | Sürücü | Atandığı ekibin vakaları, yalnız kendi ambulansının rota ve ETA'sı, klinik veri yok |
 | Sağlık personeli | Atandığı ekibin vakaları ve hastane katmanı. Birincil ekip: ölçümler, çağrı kartı, demo geçmişi, tıbbi kimlik ve hastane ön bildirimi. İkincil (çift sevk) ekip yalnız operasyon görünümü |
 | Hastane | Kendi kurumuna gönderilen ön bildirimler, hazırlık durumu, (hedef olduğu sürece) tıbbi kimlik ve paylaşılan geçmiş girdileri; vaka konumu yok |
+| Admin | Dispeçerin operasyon görünümünü yalnız okur (hasta–dispeçer mesajları hariç), analitik, audit, ön konumlandırma, gönüllü kaydını yönetir. Vakaya komut veremez |
+| Super admin | Admin'in her şeyi; hesaplar ve PIN'ler, ayarlar, SMS ağ geçidi durumu, demo sıfırlama ve simülasyon |
 
 Tıbbi kimlik onama bağlıdır: dispeçer yalnız `medicalIdAttached` bayrağını görür, gönüllü ve sürücü hiçbir şey görmez, denetim kaydı veri taşımaz. Demoda QR verinin kendisini taşır, üretimde opak kimlik taşıması gerekir.
 
@@ -125,7 +138,7 @@ Tıbbi kimlik onama bağlıdır: dispeçer yalnız `medicalIdAttached` bayrağı
 
 ## Demo sınırı
 
-Konum ve rota bilgileri kurgusaldır. Harita işaretçileri, düz çizgi rotalar ve sahne konum güncellemeleri simülasyondur, her işaretçi `estimate: true` taşır ve senaryo `labels.routeEstimate` metnini verir. Simülatör çalışırken vaka görünümü `simulation: {running, speed}` taşır ve arayüz bunu etiketlemelidir. Ön konumlandırma önerisi sabit tohumdan üretilmiş sentetik geçmiş çağrılara dayanır (`prepositioning.ts`), canlı analitiğe karışmaz ve yalnız tahmindir. SMS numarası, gerçek gönderim ve çevrimdışı teslimat sahne kapsamına dahil değildir. Kardiyak arrest senaryosunda ön bildirim için kurgusal ICU yetkinliğine sahip hastane seçilir. NEWS2 ve diğer klinik puanlamalar, doğrulama ve klinik inceleme gerektiren sonraki çalışmalardır.
+Konum ve rota bilgileri kurgusaldır. Harita işaretçileri, düz çizgi rotalar ve sahne konum güncellemeleri simülasyondur, her işaretçi `estimate: true` taşır ve senaryo `labels.routeEstimate` metnini verir. Simülatör çalışırken vaka görünümü `simulation: {running, speed}` taşır ve arayüz bunu etiketlemelidir. Ön konumlandırma önerisi sabit tohumdan üretilmiş sentetik geçmiş çağrılara dayanır (`prepositioning.ts`), canlı analitiğe karışmaz ve yalnız tahmindir. SMS numarası 03'tür (ekip doğruladı). Gerçek SMS gönderimi ve alımı yalnız Android ağ geçidi bağlandığında çalışır; bağlı değilse mobil uygulama hazır SMS'i açar ve kullanıcı gönderir. Kardiyak arrest senaryosunda ön bildirim için kurgusal ICU yetkinliğine sahip hastane seçilir. NEWS2 ve triyaj kuralları uygulanmıştır, ancak gerçek kullanımdan önce klinik doğrulama ve inceleme gerektirir.
 
 Canlı veriye geçiş kurum onayı, klinik doğrulama, hukuki inceleme, güvenlik değerlendirmesi ve erişim kayıtlarının tasarlanmasını gerektirir. Kaynak, TDLU yarışma şartnamesi md. 6.5–6.6 ve 11.4–11.5.
 

@@ -278,7 +278,7 @@ test('stage call: the nearest volunteer is 420 m away and the second accepter be
 
     const cpr = (await post(scenario.actors.volunteerCpr, `/api/cases/${id}/accept`, {})).data.volunteer;
     assert.equal(cpr.assignment, 'cpr');
-    assert.match(cpr.instruction, /^Göni näsagyň ýanyna baryp/);
+    assert.match(cpr.instruction, /^Göni hassanyň ýanyna baryň/);
     const aed = (await post(scenario.actors.volunteerAed, `/api/cases/${id}/accept`, {})).data.volunteer;
     assert.equal(aed.assignment, 'aed');
     assert.equal(aed.aedId, scenario.expected.aedId);

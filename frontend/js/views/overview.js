@@ -14,7 +14,7 @@ export function mount(main, ctx) {
   clear(main, h('div.stack',
     kpis,
     h('div.grid', { style: { gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' } },
-      h('div.card.flush', h('div.map-wrap', { style: { height: '420px', borderRadius: 'var(--radius)', overflow: 'hidden' } }, mapEl)),
+      h('div.map-card', { style: { height: '440px' } }, mapEl),
       h('div.stack',
         h('div.card', h('div.card-head', h('h3', t('overview.by_status'))), statusBars),
         h('div.card', h('div.card-head', h('h3', t('overview.volunteers'))), volunteerBox))),
@@ -59,11 +59,11 @@ export function mount(main, ctx) {
       : overview.recentActivity.map(entry => h('div.row.small', h('span.mono.faint', clock(entry.at)), h('strong', t(`action.${entry.action}`, {}, entry.action)),
         h('span.muted', entry.actorId), entry.caseId ? h('span.mono.faint', entry.caseId.slice(0, 8)) : null)));
     for (const brigade of layers.brigades) {
-      view.marker('brigades', brigade.id, brigade.position, { cls: `brigade ${brigade.availability}`, text: brigade.id.split('-')[1], size: 22, label: `${brigade.label} · ${brigade.availabilityLabel}` });
+      view.marker('brigades', brigade.id, brigade.position, { kind: 'brigade', cls: `brigade ${brigade.availability}`, text: brigade.id.split('-')[1], label: `${brigade.label} · ${brigade.availabilityLabel}` });
     }
-    for (const hospital of layers.hospitals) view.marker('hospitals', hospital.id, hospital.position, { cls: 'hospital', text: 'H', size: 24, label: `${hospital.label} · ${hospital.loadLabel}` });
-    for (const aed of layers.aeds) view.marker('aeds', aed.id, aed.position, { cls: `aed${aed.openNow ? '' : ' closed'}`, text: 'AED', size: 22, label: `${aed.label} · ${aed.openLabel}` });
-    for (const volunteer of layers.volunteers) view.marker('volunteers', volunteer.markerId, volunteer.position, { cls: `vol ${volunteer.status}`, size: 14, label: `${volunteer.label} · ${volunteer.statusLabel}` });
+    for (const hospital of layers.hospitals) view.marker('hospitals', hospital.id, hospital.position, { kind: 'hospital', label: `${hospital.label} · ${hospital.loadLabel}` });
+    for (const aed of layers.aeds) view.marker('aeds', aed.id, aed.position, { kind: 'aedPoint', cls: `aed${aed.openNow ? '' : ' closed'}`, label: `${aed.label} · ${aed.openLabel}` });
+    for (const volunteer of layers.volunteers) view.marker('volunteers', volunteer.markerId, volunteer.position, { kind: 'volunteer', cls: `vol ${volunteer.status}`, label: `${volunteer.label} · ${volunteer.statusLabel}` });
     view.keepOnly('volunteers', layers.volunteers.map(item => item.markerId));
   }
 

@@ -156,3 +156,39 @@ export function debounce(fn, ms) {
     timer = setTimeout(() => fn(...args), ms);
   };
 }
+
+/**
+ * Keyed sections for live screens. Each call gets [key, data, render] entries (falsy entries are skipped); a
+ * section's DOM is kept when its data did not change, so a snapshot every second only touches what moved and
+ * inputs keep their value and focus.
+ */
+export function sections(container) {
+  const cache = new Map();
+  return list => {
+    const keep = [];
+    const keys = new Set();
+    for (const entry of list) {
+      if (!entry) continue;
+      const [key, data, render] = entry;
+      keys.add(key);
+      const signature = JSON.stringify(data ?? null);
+      let cached = cache.get(key);
+      if (!cached || cached.signature !== signature) {
+        const el = render();
+        if (!el) {
+          cache.delete(key);
+          continue;
+        }
+        if (cached?.el.isConnected) cached.el.replaceWith(el);
+        cached = { signature, el };
+        cache.set(key, cached);
+      }
+      keep.push(cached.el);
+    }
+    keep.forEach((el, index) => {
+      if (container.children[index] !== el) container.insertBefore(el, container.children[index] ?? null);
+    });
+    while (container.children.length > keep.length) container.lastElementChild.remove();
+    for (const key of [...cache.keys()]) if (!keys.has(key)) cache.delete(key);
+  };
+}

@@ -1,5 +1,6 @@
 import { get, live, on } from '../api.js';
 import { clear, duration, h, since } from '../dom.js';
+import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { createMap, drawCase } from '../map.js';
 
@@ -48,11 +49,11 @@ export function mount(main, ctx) {
     longest.set(key, max);
     const progress = marker.arrived ? 100 : Math.max(2, Math.round((1 - marker.remainingM / max) * 100));
     const kind = marker.responder.startsWith('ambulance') ? 'ambulance' : marker.responder;
-    const icon = kind === 'ambulance' ? '🚑' : kind === 'aed' ? '⚡' : '♥';
+    const glyph = icon(kind === 'ambulance' ? 'ambulance' : kind === 'aed' ? 'zap' : 'heart', { size: 28, stroke: 2.4 });
     const volunteer = item.volunteers?.find(v => v.markerId === marker.markerId);
     const status = volunteer ? t(`vstatus.${volunteer.status}`) : t(`crew.${item.crewStatus ?? 'en_route'}`);
     return h(`div.race.${kind}${marker.arrived ? '.done' : ''}`,
-      h('div.race-icon', icon),
+      h('div.race-icon', glyph),
       h('div.race-body',
         h('div.race-head', h('strong', marker.label), h('span.race-status', status)),
         h('div.race-track', h('div.race-fill', { style: { width: `${progress}%` } }))),
@@ -122,7 +123,8 @@ export function mount(main, ctx) {
       h('div.stage-bottom',
         item.vitals?.news2?.applicable ? h(`div.stage-news2.${item.vitals.news2.risk}`, h('strong', `NEWS2 ${item.vitals.news2.total}`), h('span', item.vitals.news2.riskLabel)) : null,
         item.hospitalId ? h(`div.stage-hospital${item.status === 'ready' || item.status === 'closed' ? '.ready' : ''}`,
-          item.status === 'ready' || item.status === 'closed' ? `✓ ${t('hospital.ready_done')}` : t('stage.hospital_alerted')) : null),
+          icon(item.status === 'ready' || item.status === 'closed' ? 'circle-check' : 'hospital', { size: 20 }),
+          item.status === 'ready' || item.status === 'closed' ? t('hospital.ready_done') : t('stage.hospital_alerted')) : null),
       steps(item),
       h('div.stage-foot', t('label.simulation'), ' · ', t('label.decision_support')));
   }

@@ -32,7 +32,7 @@ Telefonla prova için Vite'ı yerel ağda dinlet. Telefonda açılan sayfa ve AP
 8. **Token bir JWT'dir.** Değişen bir şey yok: opak Bearer olarak sakla ve gönder. Yeni olan: backend yeniden başlasa da token geçerli kalır (sahnede yeniden giriş gerekmez). Giriş yanıtına `tokenType`, `displayName` ve `expiresAt` eklendi. 401 veya WebSocket `1008` hesabın kapatıldığı ya da PIN'in değiştiği anlamına da gelebilir: giriş ekranına dön.
 9. **Telefonla giriş (isteğe bağlı).** Kullanıcı numarasını yazar → `POST /api/auth/request-code {phone}`; kod SMS ile gelmez, backend terminalinde görünür (lokal demo) → kullanıcı kodu girer → `POST /api/auth/verify {phone, code, lang?}` normal oturum yanıtını (JWT) ve `created` döner. Bilinmeyen numara yeni bir hasta hesabı açar; super admin bir numarayı gönüllü veya personel hesabına bağlayabilir. Hatalar: `401 error.code_invalid`, `429 error.code_attempts` / `error.code_rate`.
 10. **`/health` artık veritabanına da bakar:** `{status, mode, database}`, PostgreSQL yoksa 503. "Serwer elýeterli däl" göstergesi için uygundur.
-11. **Dispeçer, sağlık personeli ve hastane ekranları web panelde.** Backend `http://<dizüstü-ip>:3001/` adresinde bir web panel sunar; stage console yerine projektörde bu panel açılabilir. Mobil uygulamanın kullandığı uçlar değişmedi.
+11. **Dispeçer, hastane, dolandyryş ve tiz kömek topary (sürüji + lukman, telefon tarayıcısında) web panelde.** Mobil uygulamada hasta ve gönüllü kalır. Backend `http://<dizüstü-ip>:3001/` adresinde bir web panel sunar; stage console yerine projektörde bu panel açılabilir. Mobil uygulamanın kullandığı uçlar değişmedi.
 
 ## Dil
 

@@ -67,15 +67,18 @@ Başlangıçta backend, PostgreSQL şema geçişlerini uygular ve demo kaynaklar
 
 Backend çalışırken tarayıcıda `http://127.0.0.1:3001/` (ağdan `http://<dizüstü-ip>:3001/`) açın. Panel `frontend/` klasöründedir, derleme gerektirmez ve backend tarafından sunulur; CDN veya dış yazı tipi kullanmadığı için internetsiz sahne ağında da çalışır. Harita döşemeleri backend'in önbelleğinden gelir: provada bir kez görüntülenen bölge `backend/data/tiles/` altında kalır ve sahnede internet olmasa da keskin açılır (hiç görülmemiş bölgede işaretçiler ve rotalar düz zeminde çizilir).
 
-| Hesap | PIN | Ekran |
-| --- | --- | --- |
-| `dispatcher-1` | 2026 | **Sahne ekranı** (projektör: tam ekran harita, gönüllü–ambulans yarışı, "Altyn minut" anı; `F` tam ekran), canlı çağrı kuyruğu, harita (rota ve ETA), açıklanabilir ekip önerisi, sevk, simülasyon, hazır mesajlar, öncelik değişikliği, iptal, kapatma |
-| `medic-1` … `medic-5` | 2026 | Vital bulgular ve canlı NEWS2, hastane önerisi ve ön bildirim, demo hasta geçmişi (onam), aile bildirimi, ekip durumu |
-| `hospital-1` … `hospital-3` | 2026 | Ön bildirimler, "Taýýar, garaşýarys ✓", yetenek ve doluluk panosu |
-| `admin-1` | 2026 | Özet, analitik, gönüllü kaydı (doğrulama, sertifika), ön konumlandırma, audit, salt okunur çağrılar |
-| `superadmin-1` | 2026 | Admin'in her şeyi, ek olarak hesaplar ve PIN'ler, ayarlar (SMS numarası 03, simülasyon, sıfırlama), Android SMS ağ geçidi, demo sıfırlama |
+Tasarım mobil uygulamayla aynı dildedir (renkler, köşe yarıçapları, Lucide ikonları); giriş ekranında dört kapı vardır:
 
-Giriş iki yolla yapılır: hesap ve PIN, ya da **telefon numarası ve tek kullanımlık kod**. Kod SMS ile gelmez; uygulama localde çalıştığı için backend'in açık olduğu terminalde büyük bir kutu içinde görünür, verilen her JWT de orada yazılır (`AUTH_TERMINAL_LOG=0` kapatır). Super admin bir numarayı herhangi bir hesaba bağlayabilir; bilinmeyen numara yeni bir hasta hesabı açar. Oturumlar JWT'dir ve backend yeniden başlasa da düşmez. Super admin bir hesabın PIN'ini değiştirir veya hesabı kapatırsa o hesabın oturumları anında kapanır. Arayüz varsayılan olarak Türkmencedir, sağ üstten `RU` ve `EN` seçilebilir.
+| Kapı | Hesap (PIN 2026) | Cihaz | Ekran |
+| --- | --- | --- | --- |
+| Dispetçer | `dispatcher-1` | Dizüstü / projektör | Canlı çağrı kuyruğu, harita (rota, canlı ETA), her çağrı için tek ana eylem (önerilen brigadayı **Ugrat**, simülasyon, **Ýap**), hazır mesajlar, öncelik değişikliği, iptal. Sağ üstte **Sahna ekrany**: projektör için tam ekran harita ve gönüllü–tiz kömek yarışı, "Altyn minut" anı (`F` tam ekran) |
+| Tiz kömek topary | `driver-1` … `driver-5`, `medic-1` … `medic-5` | **Telefon** | Sürüji: yeni çağrı uyarısı (ses, titreşim), harita ve rota, büyük geri sayım, tek dokunuşla durum (Ýola çykdym → Ýetip geldim → Tabşyrdym), Ýandeks/Google navigasyon, ön bildirimden sonra hedef hassahana; lukmançylyk maglumaty görmez. Lukman: alt menüde Çagyryş, Görkezijiler (NEWS2), Hassahana (öneri, ön bildirim, maşgala habary), Taryh (DEMO-001) |
+| Hassahana | `hospital-1` … `hospital-3` | Dizüstü | Ön bildirimler, gelmegine galan wagt, NEWS2, **Taýýar, garaşýarys**, mümkinçilik we ýük tagtasy |
+| Dolandyryş | `admin-1`, `superadmin-1` | Dizüstü | Umumy, çagyryşlar (diňe görmek), meýletinçiler, analitika, ýerleşdirmek, žurnal; `superadmin-1` üçin goşmaça hasaplar we sazlamalar |
+
+Hasta (çağrı yapan) ve gönüllü mobil uygulamayı kullanır. Canlı ekranlar yalnız değişen bölümü yeniden çizer: simülasyon her saniye güncellenirken dispeçer panelinde sadece "kömege gelýänler" bölümü yenilenir, form alanları ve odak korunur.
+
+Giriş iki yolla yapılır: hesap ve PIN, ya da **telefon numarası ve tek kullanımlık kod**. Kod SMS ile gelmez; uygulama localde çalıştığı için backend'in açık olduğu terminalde büyük bir kutu içinde görünür, verilen her JWT de orada yazılır (`AUTH_TERMINAL_LOG=0` kapatır). Super admin bir numarayı herhangi bir hesaba bağlayabilir; bilinmeyen numara yeni bir hasta hesabı açar. Oturumlar JWT'dir ve backend yeniden başlasa da düşmez. Super admin bir hesabın PIN'ini değiştirir veya hesabı kapatırsa o hesabın oturumları anında kapanır. Arayüz varsayılan olarak Türkmencedir (terimler mobil uygulamayla aynı: Tiz kömek, Brigada, Meýletinçi, Lukman, YÝR), sağ üstten `RU` seçilebilir.
 
 **Android SMS ağ geçidi (isteğe bağlı).** Sürekli açık bir Android telefona "SMS Gateway for Android" kurulur, "Local server" modu açılır ve backend `SMS_GATEWAY_URL`, `SMS_GATEWAY_USER`, `SMS_GATEWAY_PASSWORD`, `SMS_WEBHOOK_SECRET` ile başlatılır. Böylece internetsiz hastanın kodlu SMS'i gerçek vaka açar ve aile bildirimi gerçek SMS olarak gider. Adımlar panelde Sazlamalar ekranında ve [API rehberinde](docs/API.md#web-panel-ve-android-sms-ağ-geçidi).
 

@@ -1,12 +1,17 @@
 import { session } from './api.js';
 import { clock, duration, h, since } from './dom.js';
 import { t } from './i18n.js';
+import { icon } from './icons.js';
 
 export const STATUS_ORDER = ['open', 'dispatched', 'pre_alerted', 'ready', 'closed'];
 const PRIORITY_RANK = { P1: 0, P2: 1, P3: 2 };
+const PRIORITY_ICON = { P1: 'triangle-alert', P2: 'circle-dot', P3: 'check' };
+export const CATEGORY_ICON = { heart: 'heart-pulse', trauma: 'activity', child: 'baby', pregnancy: 'hand-heart', other: 'circle-help' };
+
+export const ic = (name, size = 18, extra = {}) => icon(name, { size, ...extra });
 
 export function priorityBadge(priority) {
-  return h(`span.badge.${priority.toLowerCase()}`, t(`priority.${priority}`));
+  return h(`span.chip.${priority.toLowerCase()}`, ic(PRIORITY_ICON[priority], 14, { stroke: 2.6 }), t(`priority.${priority}`));
 }
 
 export function sortCases(cases) {
@@ -19,20 +24,19 @@ export function sortCases(cases) {
   });
 }
 
-/** Badges a call card carries (queue and detail): source, can't speak, worsened, CPR started, simulation. */
+export const cprStarted = item => Boolean(item.volunteers?.some(v => v.status === 'cpr_started' || v.events?.some(e => e.status === 'cpr_started')));
+
+/** Short badges of a call: suspected arrest, SMS/QR source, can't speak, worsened, CPR started, simulation. */
 export function caseBadges(item) {
   const badges = [];
-  if (item.suspectedArrest) badges.push(h('span.badge.red', t('badge.arrest')));
-  if (item.source === 'sms') badges.push(h('span.badge.dark', 'SMS'));
-  if (item.source === 'qr') badges.push(h('span.badge.blue', 'QR'));
-  if (item.cantSpeak) badges.push(h('span.badge.amber', t('badge.cant_speak')));
-  if (item.worsened) badges.push(h('span.badge.red', `⚠ ${t('badge.worsened')}`));
-  if (item.volunteers?.some(v => v.status === 'cpr_started' || v.events?.some(e => e.status === 'cpr_started'))) {
-    badges.push(h('span.badge.green', `♥ ${t('badge.cpr_started')}`));
-  }
-  if (item.simulation?.running) badges.push(h('span.badge.gold', t('badge.simulation')));
-  if (item.cancelled) badges.push(h('span.badge.outline', t('badge.cancelled')));
-  if (item.medicalIdAttached) badges.push(h('span.badge.blue', t('badge.medical_id')));
+  if (item.suspectedArrest) badges.push(h('span.chip.red', ic('heart-pulse', 14), t('badge.arrest')));
+  if (item.source === 'sms') badges.push(h('span.chip.dark', ic('message-square', 14), 'SMS'));
+  if (item.source === 'qr') badges.push(h('span.chip.blue', ic('id-card', 14), 'QR'));
+  if (item.cantSpeak) badges.push(h('span.chip.amber', ic('message-square', 14), t('badge.cant_speak')));
+  if (item.worsened) badges.push(h('span.chip.red', ic('triangle-alert', 14), t('badge.worsened')));
+  if (cprStarted(item)) badges.push(h('span.chip.green', ic('heart', 14), t('badge.cpr_started')));
+  if (item.simulation?.running) badges.push(h('span.chip.violet', ic('route', 14), t('badge.simulation')));
+  if (item.cancelled) badges.push(h('span.chip', ic('ban', 14), t('badge.cancelled')));
   return badges;
 }
 
@@ -46,12 +50,21 @@ export function callCard(item, { selected, onSelect, fresh }) {
     type: 'button', 'aria-current': selected ? 'true' : undefined, onclick: onSelect,
   },
   h('div.title', priorityBadge(item.priority), h('span.grow', t(`category.${item.category ?? 'other'}`)),
-    item.status === 'closed' ? h('span.faint.small', clock(item.updatedAt)) : h('span.timer.small', { dataset: { since: item.createdAt } }, since(item.createdAt))),
+    item.status === 'closed' ? h('span.faint.small', clock(item.updatedAt))
+      : h('span.timer.small', { dataset: { since: item.createdAt } }, since(item.createdAt))),
   h('div.meta', h('span', t(`status.${item.status}`)), ...caseBadges(item)));
 }
 
 export function decisionSupport(text) {
-  return h('p.decision-support', text || t('label.decision_support'));
+  return h('p.decision-support', ic('shield-check', 15), h('span', text || t('label.decision_support')));
+}
+
+export function cardHead(title, iconName, ...right) {
+  return h('div.card-head', h('h3', iconName ? ic(iconName, 18) : null, title), right.filter(Boolean).length ? h('div.row.tight', right) : null);
+}
+
+export function emptyState(text, iconName = 'radio', hint) {
+  return h('div.detail-empty', h('div.icon-circle', ic(iconName, 30)), h('strong', text), hint ? h('p.small.muted', hint) : null);
 }
 
 // ---- Clinical ------------------------------------------------------------------------------------------------
@@ -79,9 +92,11 @@ export function vitalsGrid(vitals) {
   const scores = vitals.news2?.scores ?? {};
   return h('div.vitals-grid', VITAL_FIELDS.map(([key, label, unit]) => {
     const value = vitals.current[key];
-    const shown = value === undefined ? '—' : key === 'oxygen' ? (value ? t('common.yes') : t('common.no')) : `${String(value).replace('.', session.lang === 'en' ? '.' : ',')}`;
+    const shown = value === undefined ? '—' : key === 'oxygen' ? (value ? t('common.yes') : t('common.no'))
+      : String(value).replace('.', session.lang === 'en' ? '.' : ',');
     const score = scores[key];
-    return h(`div.vital${score ? `.s${score}` : ''}`, h('div.name', t(label)), h('div.val', shown, h('span.small.muted', value === undefined || !unit ? '' : ` ${unit}`)));
+    return h(`div.vital${score ? `.s${score}` : ''}`, h('div.name', t(label)),
+      h('div.val', shown, h('span.small.muted', value === undefined || !unit ? '' : ` ${unit}`)));
   }));
 }
 
@@ -89,7 +104,7 @@ export function medicalIdCard(medicalId) {
   if (!medicalId) return null;
   const list = items => (items?.length ? items.join(', ') : '—');
   return h('div.card',
-    h('div.card-head', h('h3', t('medid.title')), h('span.badge.gold', t('label.synthetic'))),
+    cardHead(t('medid.title'), 'id-card'),
     h('dl.kv',
       h('dt', t('medid.blood')), h('dd', medicalId.bloodType ?? '—'),
       h('dt', t('medid.allergies')), h('dd', list(medicalId.allergies)),
@@ -103,40 +118,42 @@ export function medicalIdCard(medicalId) {
 export function historyEntries(history, { selectable = false, selected = new Set() } = {}) {
   if (!history) return null;
   return h('div.stack.tight',
-    h('div.row', h('span.badge.gold', history.label), history.demoId ? h('span.mono', history.demoId) : null),
+    history.demoId ? h('div.row', h('span.chip.brand', ic('id-card', 14), history.demoId), h('span.small.muted', `${history.firstName ?? ''} ${history.lastName ?? ''}`)) : null,
     history.entries.map(entry => {
-      const text = entry.kind === 'visit'
-        ? `${entry.department} · ${entry.reason}`
-        : `${t(`history.kind.${entry.kind}`)}: ${entry.text}`;
-      const line = h('div', h('strong', entry.date), ' · ', text, h('div.small.muted', `${t('history.source')}: ${entry.source}`));
-      if (!selectable) return h('div.notice', line);
+      const text = entry.kind === 'visit' ? `${entry.department} · ${entry.reason}` : `${t(`history.kind.${entry.kind}`)}: ${entry.text}`;
+      const line = h('div.grow', h('strong', entry.date), ' · ', text, h('div.small.muted', `${t('history.source')}: ${entry.source}`));
+      if (!selectable) return h('div.notice.brand', ic('file-text', 16), line);
       const box = h('input', { type: 'checkbox', checked: selected.has(entry.id), onchange: e => (e.target.checked ? selected.add(entry.id) : selected.delete(entry.id)) });
-      return h('label.notice.check', box, line);
+      return h('label.notice.brand.check', box, line);
     }));
 }
 
-/** Responder rows with live ETA (seconds counted down locally between snapshots). */
+const RESPONDER_ICON = { ambulance: 'ambulance', ambulance2: 'ambulance', cpr: 'heart', aed: 'zap' };
+const RESPONDER_TONE = { ambulance: 'ink', ambulance2: 'ink', cpr: '', aed: 'amber' };
+
+/** Responder rows with live ETA (counted down locally between snapshots). */
 export function responderRows(item) {
-  const rows = [];
-  for (const responder of item.responders ?? []) {
-    const icon = responder.responder.startsWith('ambulance') ? '🚑' : responder.responder === 'aed' ? '⚡' : '♥';
+  return (item.responders ?? []).map(responder => {
     const volunteer = item.volunteers?.find(v => v.markerId === responder.markerId);
-    const status = volunteer ? t(`vstatus.${volunteer.status}`) : item.crewStatus ? t(`crew.${item.crewStatus}`) : t('crew.en_route');
-    rows.push(h('div.responder',
-      h('span', { 'aria-hidden': 'true', style: { fontSize: '18px' } }, icon),
-      h('div', h('strong', responder.label), h('div.small.muted', status, ' · ', t('common.distance_m', { m: responder.remainingM }))),
-      h('div.eta', responder.arrived ? h('span.badge.green', t('common.arrived'))
-        : [h('span', { dataset: { countdown: String(Date.now() + responder.etaSeconds * 1000) } }, duration(responder.etaSeconds)), h('small', t('label.estimate'))])));
-  }
-  return rows;
+    const status = volunteer ? t(`vstatus.${volunteer.status}`) : t(`crew.${item.crewStatus ?? 'en_route'}`);
+    const tone = RESPONDER_TONE[responder.responder];
+    return h('div.responder',
+      h(`div.icon-circle${tone ? `.${tone}` : ''}`, { style: { width: '40px', height: '40px', borderRadius: '13px' } },
+        ic(RESPONDER_ICON[responder.responder] ?? 'heart', 20)),
+      h('div.who', h('strong', responder.label), h('span', status, ' · ', t('common.distance_m', { m: responder.remainingM }))),
+      h('div.eta', responder.arrived ? h('span.chip.green', ic('check', 14), t('common.arrived'))
+        : [h('span', { dataset: { countdown: String(Date.now() + responder.etaSeconds * 1000) } }, duration(responder.etaSeconds)), h('small', t('label.estimate'))]));
+  });
 }
+
+/** What changes the responder rows (a section signature; the local countdown is not part of it). */
+export const responderSignature = item => [
+  (item.responders ?? []).map(r => [r.markerId, r.etaSeconds, r.remainingM, r.arrived, r.label]),
+  item.crewStatus ?? null, (item.volunteers ?? []).map(v => [v.markerId, v.status]),
+];
 
 export function timeline(entries) {
   if (!entries?.length) return h('p.muted.small', t('audit.empty'));
-  return h('div.stack.tight', entries.slice(-14).reverse().map(entry => h('div.row.small',
-    h('span.mono.faint', clock(entry.at)), h('strong', t(`action.${entry.action}`, {}, entry.action)), h('span.muted', entry.actorId))));
-}
-
-export function emptyState(text) {
-  return h('div.detail-empty', h('div', { style: { fontSize: '40px', opacity: 0.3 } }, '◎'), h('p', text));
+  return h('div.stack.tight', entries.slice(-14).reverse().map(entry => h('div.row.small.nowrap',
+    h('span.mono.faint', clock(entry.at)), h('strong.grow', t(`action.${entry.action}`, {}, entry.action)), h('span.muted.tiny', entry.actorId))));
 }

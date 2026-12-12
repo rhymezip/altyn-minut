@@ -95,7 +95,7 @@ test('plotResponder: AED runner routes via the AED until aed_picked, then straig
   const p2 = plotResponder({ kind: 'ambulance', position: base, reportedArrival: false }, STAGE_LOCATION, 'P2', 'tk');
   assert.equal(p1.etaSeconds, Math.ceil(haversineKm(base, STAGE_LOCATION) / ambulanceKmh('P1') * 3600));
   assert.ok(p2.etaSeconds > p1.etaSeconds);
-  assert.equal(p1.label, 'Ambulans');
+  assert.equal(p1.label, 'Tiz kömek');
   assert.equal(p1.markerId, 'ambulance');
   assert.equal(plotResponder({ kind: 'ambulance', position: base, reportedArrival: true }, STAGE_LOCATION, 'P1', 'tk').etaSeconds, 0,
     'crew reported arrival');
@@ -185,7 +185,7 @@ test('case markers: routes and role scoping (patient, dispatcher, medic, driver,
     assert.equal((await view('patient-1', id)).data.responders.find(item => item.markerId === 'ambulance2').arrived, false);
 
     // Localized labels; closed cases drop every marker.
-    assert.equal((await view('patient-1', id, 'tk')).data.responders.find(item => item.markerId === 'cpr-1').label, 'Meýletinçi 1 · CPR');
+    assert.equal((await view('patient-1', id, 'tk')).data.responders.find(item => item.markerId === 'cpr-1').label, 'Meýletinçi 1 · YÝR');
     await act('dispatcher-1', id, 'cancel', { reason: 'test' });
     assert.equal((await view('dispatcher-1', id)).data.responders, undefined);
     assert.equal((await view('volunteer-2', id)).data.responders, undefined);

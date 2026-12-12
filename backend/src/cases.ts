@@ -189,6 +189,8 @@ export interface CaseView {
   medicalIdAttached?: boolean;
   medicalId?: MedicalId;
   simulation?: SimulationView;
+  /** Driver only, once a hospital is pre-alerted: where to drive next (logistics, never clinical data). */
+  destination?: { hospitalId: string; label: string; location: Point; etaMinutes?: number; estimate: true };
 }
 
 /** GET /api/map/layers: role-scoped static map layers. Every list is always present (empty when not for this role). */
@@ -1131,7 +1133,19 @@ export class Cases {
     if (actor.role !== 'driver') view.category = row.category;
     if (['patient', 'dispatcher', 'medic'].includes(actor.role)) await this.projectClinical(actor, row, view);
     if (row.crew_status && ['patient', 'dispatcher', 'driver', 'medic'].includes(actor.role)) view.crewStatus = row.crew_status;
-    if (actor.role === 'driver' && link) view.brigadeId = link.brigadeId;
+    if (actor.role === 'driver' && link) {
+      view.brigadeId = link.brigadeId;
+      if (row.hospital_id && row.status !== 'closed') {
+        const hospital = (await this.hospitalList()).find(item => item.id === row.hospital_id);
+        const from = row.lat !== null && row.lng !== null ? { lat: row.lat, lng: row.lng } : undefined;
+        if (hospital) {
+          view.destination = {
+            hospitalId: hospital.id, label: hospital.label, location: hospital.location, estimate: true,
+            ...(from ? { etaMinutes: Math.round(etaMinutes(from, hospital.location, row.priority)) } : {}),
+          };
+        }
+      }
+    }
     else if (row.brigade_id && ['dispatcher', 'medic'].includes(actor.role)) view.brigadeId = row.brigade_id;
     if (['dispatcher', 'medic'].includes(actor.role) && row.brigade_id) {
       view.brigadeIds = (await this.all<{ brigade_id: string }>(

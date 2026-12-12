@@ -19,7 +19,7 @@ export function mount(main, ctx) {
       h('div.row', h('span.muted', t('prepos.hour')), slider, hourLabel,
         ctx.scenario?.prepositioning ? h('button.btn.small', { type: 'button', onclick: () => { slider.value = String(ctx.scenario.prepositioning.suggestedHour); change(); } }, t('prepos.demo_hour')) : null))),
     h('div.grid', { style: { gridTemplateColumns: 'minmax(0, 3fr) minmax(0, 2fr)' } },
-      h('div.card.flush', h('div.map-wrap', { style: { height: '480px', borderRadius: 'var(--radius)', overflow: 'hidden' } }, mapEl)),
+      h('div.map-card', { style: { height: '480px' } }, mapEl),
       h('div.stack',
         h('div.card', h('div.card-head', h('h3', t('prepos.suggestions'))), list),
         h('div.card', h('div.card-head', h('h3', t('prepos.demand'))), demand),
@@ -48,14 +48,14 @@ export function mount(main, ctx) {
     }
     for (const move of data.suggestions) {
       view.line('moves', [[move.from.lat, move.from.lng], [move.to.lat, move.to.lng]], { color: '#c8932a', dashArray: '8 6', weight: 4 });
-      view.marker('moves-mk', move.brigadeId, [move.to.lat, move.to.lng], { cls: 'brigade', text: move.brigadeId.split('-')[1], size: 22, label: move.brigadeLabel });
+      view.marker('moves-mk', move.brigadeId, [move.to.lat, move.to.lng], { kind: 'brigade', text: move.brigadeId.split('-')[1], label: move.brigadeLabel });
     }
     view.keepOnly('moves-mk', data.suggestions.map(item => item.brigadeId));
     clear(list, data.suggestions.length === 0 ? h('p.muted', t('prepos.none'))
       : data.suggestions.map(move => h('div.option', h('strong', `${move.brigadeLabel} → ${move.districtName}`),
         h('span.badge.outline', `${move.estimatedMinutes ?? '—'} min`), h('div.reason', move.reason))));
     clear(demand, data.demand.map(item => h('div.bar', h('span', item.name),
-      h('div.track', h('div.fill', { style: { width: `${(item.expectedCallsPerHour / max) * 100}%`, background: item.covered ? 'var(--p3)' : 'var(--p1)' } })),
+      h('div.track', h('div.fill', { style: { width: `${(item.expectedCallsPerHour / max) * 100}%`, background: item.covered ? 'var(--ok)' : 'var(--danger)' } })),
       h('span.num', item.expectedCallsPerHour.toLocaleString()))));
     clear(note, h('div.notice.gold', data.label), h('p.decision-support', data.note));
   }

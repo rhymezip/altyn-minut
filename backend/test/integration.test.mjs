@@ -156,7 +156,7 @@ async function demoScript({ get, post, create }, round) {
   assert.ok(!JSON.stringify(volunteerView).includes('Mergen'));
 
   const driverView = (await get('driver-1', path)).data;
-  keysWithin(driverView, ['id', 'status', 'priority', 'createdAt', 'updatedAt', 'brigadeId', 'crewStatus', 'location', 'responders'], 'driver');
+  keysWithin(driverView, ['id', 'status', 'priority', 'createdAt', 'updatedAt', 'brigadeId', 'crewStatus', 'location', 'responders', 'destination'], 'driver');
   assert.deepEqual(driverView.responders.map(item => item.responder), ['ambulance']);
 
   assert.equal(hospitalView.location, undefined);

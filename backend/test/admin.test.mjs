@@ -569,3 +569,23 @@ test('volunteer registration by phone: code in the terminal, new volunteer is al
     assert.equal((await verify('+99363000002', { register })).data.error.messageKey, 'error.phone_not_volunteer');
   });
 });
+
+test('driver sees the destination hospital after the pre-alert, never clinical data', async () => {
+  await withApp(async ({ request, token }) => {
+    const patient = await token('patient-1');
+    const id = (await request('/api/cases', { method: 'POST', token: patient, key: 'd1', data: arrest })).data.id;
+    await request(`/api/cases/${id}/dispatch`, { method: 'POST', token: await token('dispatcher-1'), data: { brigadeId: 'brigade-1' } });
+    const driver = await token('driver-1');
+    assert.equal((await request(`/api/cases/${id}`, { token: driver })).data.destination, undefined, 'no destination before the pre-alert');
+    const medic = await token('medic-1');
+    await request(`/api/cases/${id}/vitals`, { method: 'POST', token: medic, data: { pulse: 90 } });
+    await request(`/api/cases/${id}/pre-alert`, { method: 'POST', token: medic, data: { hospitalId: 'hospital-1' } });
+    const view = (await request(`/api/cases/${id}`, { token: driver })).data;
+    assert.equal(view.destination.hospitalId, 'hospital-1');
+    assert.equal(view.destination.estimate, true);
+    assert.ok(view.destination.etaMinutes >= 0);
+    for (const field of ['category', 'vitals', 'medicalId', 'history', 'messages', 'triage', 'triageReason', 'hospitalId', 'readiness']) {
+      assert.equal(view[field], undefined, `driver never sees ${field}`);
+    }
+  });
+});

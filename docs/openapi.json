@@ -4365,6 +4365,37 @@
                 "description": "Sözlük anahtarı (backend/src/i18n/en.ts)."
               }
             }
+          },
+          "destination": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "hospitalId",
+              "label",
+              "location",
+              "estimate"
+            ],
+            "description": "Yalnız sürücü, ön bildirimden sonra: gidilecek hastane (lojistik, klinik veri yok).",
+            "properties": {
+              "hospitalId": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "location": {
+                "$ref": "#/components/schemas/Point"
+              },
+              "etaMinutes": {
+                "type": "integer"
+              },
+              "estimate": {
+                "type": "boolean",
+                "enum": [
+                  true
+                ]
+              }
+            }
           }
         },
         "required": [

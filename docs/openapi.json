@@ -3276,6 +3276,9 @@
           "403": {
             "$ref": "#/components/responses/Error403"
           },
+          "409": {
+            "$ref": "#/components/responses/Error409"
+          },
           "413": {
             "$ref": "#/components/responses/Error413"
           },
@@ -3284,6 +3287,57 @@
           },
           "429": {
             "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/volunteers/me": {
+      "post": {
+        "operationId": "updateOwnVolunteer",
+        "summary": "Gönüllü: bekleme konumu ve \"şu an yardım edebilirim\" durumu",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VolunteerSelfPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Güncel durum.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolunteerSelf"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Error404"
           },
           "500": {
             "$ref": "#/components/responses/Error500"
@@ -7328,6 +7382,22 @@
               "accepted",
               "completed"
             ]
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "student",
+                  "nurse",
+                  "doctor",
+                  "village_health_worker"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -7842,6 +7912,9 @@
               "ru",
               "en"
             ]
+          },
+          "register": {
+            "$ref": "#/components/schemas/VolunteerRegistration"
           }
         }
       },
@@ -7900,6 +7973,113 @@
           "expiresAt",
           "created"
         ]
+      },
+      "VolunteerRegistration": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "kind",
+          "certExpires",
+          "location"
+        ],
+        "description": "Numara henüz bir hesaba bağlı değilse gönüllü hesabı açar; bağlıysa yok sayılır (o hesap gönüllü değilse 409).",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "volunteer"
+            ]
+          },
+          "displayName": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "student",
+              "nurse",
+              "doctor",
+              "village_health_worker"
+            ]
+          },
+          "certExpires": {
+            "type": "string",
+            "format": "date"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Point"
+          }
+        }
+      },
+      "VolunteerSelfPatch": {
+        "type": "object",
+        "additionalProperties": false,
+        "minProperties": 1,
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "available": {
+            "type": "boolean"
+          }
+        }
+      },
+      "VolunteerSelf": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "location",
+          "available",
+          "verified",
+          "certExpires",
+          "certValid",
+          "kind",
+          "alertable"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "location": {
+            "$ref": "#/components/schemas/Point"
+          },
+          "available": {
+            "type": "boolean"
+          },
+          "verified": {
+            "type": "boolean"
+          },
+          "certExpires": {
+            "type": "string",
+            "format": "date"
+          },
+          "certValid": {
+            "type": "boolean"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "student",
+                  "nurse",
+                  "doctor",
+                  "village_health_worker"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "alertable": {
+            "type": "boolean",
+            "description": "Bir sonraki çağrıda davet edilebilir mi (müsait, doğrulanmış, sertifika geçerli)."
+          }
+        }
       }
     },
     "responses": {

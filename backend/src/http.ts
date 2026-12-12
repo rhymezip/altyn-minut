@@ -4,10 +4,11 @@ import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   Admin, isOversight, isSuperadmin, normalizePhone, parseAccountInput, parseAccountPatch, parseSettingsPatch,
-  parseVolunteerPatch, verifyPin, type AccountRow,
+  parseVolunteerPatch, parseVolunteerRegistration, parseVolunteerSelf, verifyPin, type AccountRow,
 } from './admin.js';
 import { CODE_TTL_SECONDS, LoginCodes } from './otp.js';
 import { printLoginCode, printToken, terminalAuthLog } from './terminal.js';
+import { parseTilePath, TileCache, type TileFetch } from './tiles.js';
 import { newSecret, secretFromEnv, signToken, verifyToken } from './auth.js';
 import { Cases, type CapabilityInput, type NewCaseInput, type VitalsInput } from './cases.js';
 import { decodeQr, encodeQr, QR_PREFIX, validateMedicalId } from './medicalId.js';
@@ -37,6 +38,8 @@ const DEFAULT_ORIGINS = ['http://localhost:5173', 'http://127.0.0.1:5173'];
 const ADMIN_ITEM = /^\/api\/admin\/(accounts|volunteers)\/([a-z][a-z0-9-]{2,31})$/;
 /** The web panel (frontend/) is served by the backend itself: one process, same origin, works offline. */
 const DEFAULT_PANEL_DIR = fileURLToPath(new URL('../../frontend/', import.meta.url));
+/** Map tiles viewed once are kept here (backend/data/ is not committed). */
+const DEFAULT_TILES_DIR = fileURLToPath(new URL('../data/tiles/', import.meta.url));
 const STATIC_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
@@ -400,6 +403,8 @@ export async function createApp(options: {
   onLoginCode?: (phone: string, code: string) => void;
   /** Print codes and issued JWTs in this terminal. Default: on when stdout is a terminal (AUTH_TERMINAL_LOG). */
   terminalLog?: boolean;
+  /** Map tile cache: directory and upstream fetch (tests), or false to turn it off (TILE_CACHE=0). */
+  tiles?: { dir?: string; fetch?: TileFetch } | false;
 }) {
   const db = new Database(options.databaseUrl);
   let secret: Buffer;
@@ -415,6 +420,8 @@ export async function createApp(options: {
   const adminWrite = <T>(lang: Lang, run: (admin: Admin) => Promise<T>) => db.write(client => run(new Admin(client, lang)));
   const settings = () => adminRead(DEFAULT_LANG, admin => admin.settings());
   const terminalLog = options.terminalLog ?? terminalAuthLog();
+  const tileCache = options.tiles === false || process.env.TILE_CACHE === '0' ? undefined
+    : new TileCache(options.tiles?.dir ?? process.env.TILES_DIR ?? DEFAULT_TILES_DIR, options.tiles?.fetch);
 
   /** The session response for an account (PIN or phone code); the JWT is also printed in the terminal. */
   function issueSession(account: AccountRow, lang: Lang | undefined, via: 'pin' | 'code') {
@@ -663,8 +670,10 @@ export async function createApp(options: {
     if (method === 'POST' && pathname === '/api/auth/verify') {
       // Phone sign-in, step 2: a valid code signs in to the account bound to the number, or opens a caller account.
       const data = await body(request);
-      fields(data, ['phone', 'code', 'lang']);
+      fields(data, ['phone', 'code', 'lang', 'register']);
       const phone = normalizePhone(data.phone);
+      // Optional first-time registration from the mobile volunteer form; ignored when the number is already bound.
+      const registration = data.register === undefined ? undefined : parseVolunteerRegistration(data.register);
       if (typeof data.code !== 'string' || !/^[0-9]{6}$/.test(data.code)) invalid('error.code_format');
       if (data.lang !== undefined && !isLang(data.lang)) invalid('error.lang', { allowed: languages.join(', ') });
       const code = data.code;
@@ -673,16 +682,29 @@ export async function createApp(options: {
         if (outcome !== 'ok') return { outcome };
         const admin = new Admin(client, DEFAULT_LANG);
         const existing = await admin.accountByPhone(phone);
-        return { outcome, account: existing ?? await admin.createPhoneAccount(phone), created: !existing };
+        if (existing) return { outcome, account: existing, created: false };
+        const account = registration ? await admin.createPhoneVolunteer(phone, registration) : await admin.createPhoneAccount(phone);
+        return { outcome, account, created: true };
       });
       // Thrown after the commit, so a wrong code still counts as an attempt.
       if (result.outcome !== 'ok') LoginCodes.fail(result.outcome);
       const { account, created } = result;
       if (account.disabled) throw apiError(403, 'FORBIDDEN', 'error.account_disabled');
+      // The volunteer form must not sign a caller or staff number in as a volunteer.
+      if (registration && account.role !== 'volunteer') throw apiError(409, 'CONFLICT', 'error.phone_not_volunteer');
       send(response, 200, { ...issueSession(account, data.lang as Lang | undefined, 'code'), created });
       return;
     }
 
+    if (method === 'GET' && pathname.startsWith('/tiles/')) {
+      // Same-origin map tiles from the local cache (fetched from OpenStreetMap once).
+      const tile = tileCache ? parseTilePath(pathname) : undefined;
+      const image = tile && tileCache ? await tileCache.get(tile.z, tile.x, tile.y) : undefined;
+      if (!image) notFound();
+      response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=86400' });
+      response.end(image);
+      return;
+    }
     if (!pathname.startsWith('/api/')) {
       if ((method === 'GET' || method === 'HEAD') && panelDir && await serveStatic(panelDir, pathname, response)) return;
       notFound();
@@ -707,6 +729,13 @@ export async function createApp(options: {
     }
     if (pathname.startsWith('/api/admin/')) {
       await handleAdmin(request, response, url, session, lang);
+      return;
+    }
+    if (method === 'POST' && pathname === '/api/volunteers/me') {
+      const patch = parseVolunteerSelf(await body(request));
+      await sessionFor(request);
+      send(response, 200, await adminWrite(lang, admin => admin.updateOwnVolunteer(actor, patch)));
+      void publishAll();
       return;
     }
     if (method === 'GET' && pathname === '/api/roster') {

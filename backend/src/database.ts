@@ -205,6 +205,11 @@ const migrations = [
       window_start TEXT NOT NULL
     );
   `,
+  // Volunteers registered from the mobile app by phone: what kind of responder they are.
+  `
+    ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS kind TEXT
+      CHECK (kind IN ('student','nurse','doctor','village_health_worker'));
+  `,
 ];
 
 /** Idempotent fixture upsert: changed fixtures reach existing databases. */

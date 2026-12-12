@@ -198,3 +198,23 @@ Bağlantı kesilirse 1 saniyeden başlayan, üst sınırı 10 saniye olan bir ge
 Hasta, ekip ve gönüllü işaretçilerini yalnızca ilgili rol görünümündeki `responders[]` üzerinden çiz. Veriler temizlenince (vaka kapanınca `responders` gelmez) işaretçileri ve rotaları kaldır. Gönüllünün AED haritası `GET /api/map/layers` içindeki `aeds` katmanıdır. Düz çizgi rotayı ve süreyi `scenario.labels.routeEstimate.text` ile tahmin olarak etiketle, simülasyon çalışırken `view.simulation.label` metnini göster. İnternet bağlantısına ihtiyaç duymayan bir düz harita zemini prova için yeterlidir. OSM tile kullanırsan haritada kaynak atfını göster, çevrimdışı prova için yerel demo zeminini kullan. [OSM tile kullanım politikası](https://operations.osmfoundation.org/policies/tiles/)
 
 Önceliği hem metin hem renkle göster. Buton metnini rolün günlük diliyle yaz ve ağ beklerken tekrarlanan tıklamaları engelle. Hastaya vaka kapanınca konum paylaşımının bittiğini göster. Sağlık personeli, dispeçer ve hastane ekranındaki karar desteği ibaresi (`scenario.labels.decisionSupport.text`, önerilerde `decisionSupport`) arayüzün kapsamını açık tutar. Ön konumlandırma, öneri süreleri ve NEWS2 gibi tahmin alanlarını "tahmin" veya "karar desteği" olarak etiketle.
+
+## Gönüllü kaydı telefonla (mobil için yapılacak iş)
+
+Backend hazır; bu bölüm mobil uygulamanın gönüllü kayıt ekranında yapılacakları anlatır. Amaç: gönüllü "Hasap ID + PIN" yerine **telefon numarası ve tek kullanımlık kod** ile kaydolur. Lokal demoda kod SMS ile gelmez, backend'in terminalinde büyük bir kutuda görünür (gerçek kullanımda aynı uç SMS gönderir). Sahnede söylenecek cümle: "Gönüllü telefonunu doğrular; gerçek sistemde kod SMS ile gelir."
+
+1. **Numara.** Kayıt formunda (tür ve sertifika tarihi alanlarının yanında) telefon alanı → "Kod al":
+   `POST /api/auth/request-code` `{"phone":"+99361234567"}` → `{sent:true, channel:"terminal", phone, expiresInSeconds:300, message}`. `message` metnini göster ("Kod serweriň terminalyna iberildi"). Kod yanıtta **yoktur**.
+2. **Kod.** 6 haneli kod alanı → "Hasaba al":
+   ```json
+   POST /api/auth/verify
+   {"phone":"+99361234567","code":"530566","lang":"tk",
+    "register":{"role":"volunteer","displayName":"Meýletinçi #42","kind":"student","certExpires":"2027-06-30",
+                "location":{"lat":37.938,"lng":58.395}}}
+   ```
+   `kind`: `student | nurse | doctor | village_health_worker` (uygulamadaki KINDS ile aynı). `location`: gönüllünün şu anki konumu; sahne için geliştirici seçeneklerindeki demo konumu açıksa `scenario.stageLocation`. Yanıt normal oturumdur (`token`, `actor`, `displayName`, `expiresAt`) + `created`. Numara ilk kez geliyorsa yeni gönüllü hesabı (`v-xxxxxxxx`) açılır; tekrar gelirse aynı hesaba girer ve `register` yok sayılır.
+3. **Saklama.** `actor.id` gönüllü hesabıdır (bugünkü `volunteerActor` yerine). Bu hesapta PIN yok: oturumu **token ile** tut (JWT 12 saat geçerli, backend yeniden başlasa da düşmez). Token 401 dönerse kayıt ekranına dön ve kodu yeniden iste.
+4. **"Häzir kömek edip bilerin" anahtarı ve konum.** `POST /api/volunteers/me` `{"available":true|false, "location":{lat,lng}}` (ikisi de isteğe bağlı). Yanıttaki `alertable` false ise "şu an çağrı almazsınız" göster. Konumu uygulama açılışında ve anahtar açılınca gönder; davetler bu konuma göre (800 m) seçilir.
+5. **Hatalar.** `401 error.code_invalid` (yanlış/süresi dolmuş kod), `429 error.code_attempts` / `error.code_rate`, `409 error.phone_not_volunteer` (numara hasta veya personel hesabına bağlı), `400` (form alanı). Metinler istek diline göre çevrilmiş gelir (`error.message`).
+
+`volunteer-1` / `volunteer-2` + PIN ile giriş aynen çalışmaya devam eder; sahnede yedek olarak kalabilir.

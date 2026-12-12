@@ -99,6 +99,54 @@ export interface SettingsPatch { simulationEnabled?: boolean; demoResetEnabled?:
 export interface AccountInput { id: string; role: CreatableRole; displayName?: string; pin: string; phone?: string }
 export interface AccountPatch { displayName?: string | null; pin?: string; disabled?: boolean; phone?: string | null }
 export interface VolunteerPatch { verified?: boolean; certExpires?: string; available?: boolean }
+export const volunteerKinds = ['student', 'nurse', 'doctor', 'village_health_worker'] as const;
+export type VolunteerKind = typeof volunteerKinds[number];
+/** First phone sign-in of a volunteer (mobile registration): what the app collected on the form. */
+export interface VolunteerRegistration {
+  displayName?: string; kind: VolunteerKind; certExpires: string; location: { lat: number; lng: number };
+}
+
+function certDate(value: unknown): string {
+  if (typeof value !== 'string' || !DATE.test(value) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))
+    || new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) !== value) {
+    invalid('error.cert_date');
+  }
+  return value;
+}
+
+function latLng(value: unknown): { lat: number; lng: number } {
+  const point = value as { lat?: unknown; lng?: unknown } | null;
+  if (point === null || typeof point !== 'object' || Array.isArray(point)
+    || Object.keys(point).some(key => key !== 'lat' && key !== 'lng')
+    || typeof point.lat !== 'number' || !Number.isFinite(point.lat) || Math.abs(point.lat) > 90
+    || typeof point.lng !== 'number' || !Number.isFinite(point.lng) || Math.abs(point.lng) > 180) {
+    invalid('error.bad_coordinates');
+  }
+  return { lat: point.lat as number, lng: point.lng as number };
+}
+
+export function parseVolunteerRegistration(value: unknown): VolunteerRegistration {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) invalid('error.expected_object');
+  const data = value as Record<string, unknown>;
+  if (Object.keys(data).some(key => !['role', 'displayName', 'kind', 'certExpires', 'location'].includes(key))) invalid('error.unexpected_field');
+  if (data.role !== 'volunteer') invalid('error.register_role');
+  const kind = volunteerKinds.find(item => item === data.kind) ?? invalid('error.choice', { field: 'kind', allowed: volunteerKinds.join(', ') });
+  const name = data.displayName === undefined ? undefined : displayName(data.displayName) ?? undefined;
+  return { kind, certExpires: certDate(data.certExpires), location: latLng(data.location), ...(name ? { displayName: name } : {}) };
+}
+
+/** POST /api/volunteers/me: the volunteer's standby position and "available now" switch from the app. */
+export function parseVolunteerSelf(data: Record<string, unknown>): { location?: { lat: number; lng: number }; available?: boolean } {
+  if (Object.keys(data).some(key => key !== 'location' && key !== 'available')) invalid('error.unexpected_field');
+  const result: { location?: { lat: number; lng: number }; available?: boolean } = {};
+  if (data.location !== undefined) result.location = latLng(data.location);
+  if (data.available !== undefined) {
+    if (typeof data.available !== 'boolean') invalid('error.boolean', { field: 'available' });
+    result.available = data.available;
+  }
+  if (Object.keys(result).length === 0) invalid('error.nothing_to_change');
+  return result;
+}
 
 export function parseSettingsPatch(data: Record<string, unknown>): SettingsPatch {
   if (Object.keys(data).some(key => !(settingKeys as readonly string[]).includes(key))) invalid('error.unexpected_field');
@@ -259,6 +307,43 @@ export class Admin {
     return (await this.account(id))!;
   }
 
+  /**
+   * First phone sign-in from the mobile volunteer form: a volunteer account bound to the verified number. The phone
+   * check stands in for identity in the demo; the certificate date decides alerts like for every volunteer.
+   */
+  async createPhoneVolunteer(phone: string, registration: VolunteerRegistration): Promise<AccountRow> {
+    const now = this.clock().toISOString();
+    const id = `v-${randomBytes(4).toString('hex')}`;
+    await this.db.query(`
+      INSERT INTO actors (id, role, display_name, pin_hash, disabled, fixture, created_at, phone)
+      VALUES ($1, 'volunteer', $2, NULL, FALSE, FALSE, $3, $4)
+    `, [id, registration.displayName ?? null, now, phone]);
+    await this.db.query(`
+      INSERT INTO volunteers (actor_id, lat, lng, verified, cert_expires, available, kind) VALUES ($1, $2, $3, TRUE, $4, TRUE, $5)
+    `, [id, registration.location.lat, registration.location.lng, registration.certExpires, registration.kind]);
+    await this.db.query('INSERT INTO audit (case_id, actor_id, action, created_at, detail) VALUES (NULL, $1, $2, $3, $4)',
+      [id, 'account_create_phone', now, JSON.stringify({ id, role: 'volunteer', kind: registration.kind })]);
+    return (await this.account(id))!;
+  }
+
+  /** A volunteer updates their own standby position and availability (used for the next alerts). */
+  async updateOwnVolunteer(actor: Actor, patch: { location?: { lat: number; lng: number }; available?: boolean }) {
+    if (actor.role !== 'volunteer') forbidden();
+    if (!await this.first('SELECT 1 FROM volunteers WHERE actor_id = $1', actor.id)) notFound();
+    if (patch.location) {
+      await this.db.query('UPDATE volunteers SET lat = $1, lng = $2 WHERE actor_id = $3', [patch.location.lat, patch.location.lng, actor.id]);
+    }
+    if (patch.available !== undefined) await this.db.query('UPDATE volunteers SET available = $1 WHERE actor_id = $2', [patch.available, actor.id]);
+    const row = await this.first<{ lat: number; lng: number; available: boolean; verified: boolean; cert_expires: string; kind: string | null }>(
+      'SELECT lat, lng, available, verified, cert_expires, kind FROM volunteers WHERE actor_id = $1', actor.id);
+    const today = localDate(this.clock());
+    return {
+      id: actor.id, location: { lat: row!.lat, lng: row!.lng }, available: row!.available, verified: row!.verified,
+      certExpires: row!.cert_expires, certValid: row!.cert_expires >= today, kind: row!.kind,
+      alertable: row!.available && row!.verified && row!.cert_expires >= today,
+    };
+  }
+
   private async phoneFree(phone: string, except?: string) {
     const owner = await this.accountByPhone(phone);
     if (owner && owner.id !== except) throw apiError(409, 'CONFLICT', 'error.phone_taken');
@@ -327,7 +412,7 @@ export class Admin {
     const today = localDate(this.clock());
     const rows = await this.all<{
       actor_id: string; lat: number; lng: number; verified: boolean; cert_expires: string; available: boolean;
-      disabled: boolean; case_id: string | null; role: string | null; accepted: string; completed: string;
+      kind: string | null; disabled: boolean; case_id: string | null; role: string | null; accepted: string; completed: string;
     }>(`
       SELECT v.*, act.disabled, a.case_id, a.role,
         (SELECT count(*) FROM assignments x WHERE x.actor_id = v.actor_id) AS accepted,
@@ -347,7 +432,7 @@ export class Admin {
                 : row.available ? 'eligible' : 'unavailable';
         return {
           id: row.actor_id, verified: row.verified, certExpires: row.cert_expires, certValid, available: row.available,
-          disabled: row.disabled, position: { lat: row.lat, lng: row.lng }, state,
+          disabled: row.disabled, position: { lat: row.lat, lng: row.lng }, state, kind: row.kind,
           stateLabel: t(`volunteer.state.${state}`, {}, this.lang),
           ...(row.case_id ? { caseId: row.case_id, assignment: row.role } : {}),
           stats: { accepted: Number(row.accepted), completed: Number(row.completed) },

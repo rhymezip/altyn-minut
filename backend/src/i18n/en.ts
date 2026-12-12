@@ -291,6 +291,8 @@ export const en = {
   'error.code_attempts': 'Too many wrong codes. Request a new one.',
   'error.code_rate': 'Too many codes requested. Try again in 10 minutes.',
   'auth.code_sent': 'The code was sent to the server terminal (local demo: no SMS).',
+  'error.register_role': 'Only volunteers register through the phone form.',
+  'error.phone_not_volunteer': 'This number belongs to an account that is not a volunteer.',
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

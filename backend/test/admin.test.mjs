@@ -459,3 +459,113 @@ test('phone sign-in limits: five wrong codes burn the code, five requests per te
     assert.equal((await ask('+99362000001')).status, 200, 'other numbers are not affected');
   });
 });
+
+test('map tile cache: fetched once from OpenStreetMap, then served from disk; stale copy when offline', async () => {
+  const { utimes } = await import('node:fs/promises');
+  const dir = await mkdtemp(join(tmpdir(), 'tiles-'));
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('fake-tile')]);
+  let upstream = 'up';
+  const calls = [];
+  const fakeFetch = async (url, init) => {
+    calls.push({ url, ua: init.headers['User-Agent'] });
+    if (upstream === 'down') throw new Error('offline');
+    if (upstream === 'html') return new Response('<html>', { status: 200, headers: { 'content-type': 'text/html' } });
+    return new Response(png, { status: 200, headers: { 'content-type': 'image/png' } });
+  };
+  try {
+    // A dedicated app: image responses are read raw.
+    const database = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
+    const admin = new Client({ connectionString: database });
+    await admin.connect();
+    const schema = `test_${randomUUID().replaceAll('-', '')}`;
+    const url = new URL(database);
+    url.searchParams.set('options', `-c search_path=${schema}`);
+    await admin.query(`CREATE SCHEMA ${schema}`);
+    const app = await createApp({ databaseUrl: url.href, panelDir: false, terminalLog: false, tiles: { dir, fetch: fakeFetch } });
+    app.server.listen(0, '127.0.0.1');
+    await once(app.server, 'listening');
+    const base = `http://127.0.0.1:${app.server.address().port}`;
+    const get = async path => {
+      const response = await fetch(base + path);
+      return { status: response.status, type: response.headers.get('content-type'), body: Buffer.from(await response.arrayBuffer()) };
+    };
+    try {
+      const first = await get('/tiles/15/21699/12645.png');
+      assert.deepEqual([first.status, first.type], [200, 'image/png']);
+      assert.deepEqual(first.body, png);
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].url, 'https://tile.openstreetmap.org/15/21699/12645.png');
+      assert.match(calls[0].ua, /^AltynMinut-demo\//, 'identifying User-Agent (OSM tile policy)');
+      assert.equal((await get('/tiles/15/21699/12645.png')).status, 200);
+      assert.equal(calls.length, 1, 'second request is served from disk');
+      for (const bad of ['/tiles/20/1/1.png', '/tiles/15/40000/1.png', '/tiles/a/b/c.png', '/tiles/15/1/1.jpg']) {
+        assert.equal((await get(bad)).status, 404, bad);
+      }
+      upstream = 'html';
+      assert.equal((await get('/tiles/15/21700/12645.png')).status, 404, 'a non-PNG answer is never cached');
+      upstream = 'down';
+      const old = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+      await utimes(join(dir, '15', '21699', '12645.png'), old, old);
+      const stale = await get('/tiles/15/21699/12645.png');
+      assert.deepEqual([stale.status, stale.body.equals(png)], [200, true], 'stale copy when the internet is gone');
+      assert.equal((await get('/tiles/15/1/1.png')).status, 404, 'nothing cached and offline');
+    } finally {
+      await app.close();
+      await admin.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      await admin.end();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('volunteer registration by phone: code in the terminal, new volunteer is alerted, availability is respected', async () => {
+  await withApp(async ({ request, codes, token }) => {
+    const verify = async (phone, extra = {}) => {
+      await request('/api/auth/request-code', { method: 'POST', data: { phone } });
+      return request('/api/auth/verify', { method: 'POST', data: { phone, code: codes.get(phone), ...extra } });
+    };
+    const register = { role: 'volunteer', displayName: 'Aýgül', kind: 'nurse', certExpires: '2031-05-01', location: STAGE_LOCATION };
+    for (const bad of [{ ...register, role: 'patient' }, { ...register, kind: 'pilot' }, { ...register, certExpires: '2031-02-30' },
+      { ...register, location: { lat: 200, lng: 0 } }, { ...register, extra: 1 }]) {
+      await request('/api/auth/request-code', { method: 'POST', data: { phone: '+99363000000' } });
+      assert.equal((await request('/api/auth/verify', { method: 'POST', data: { phone: '+99363000000', code: codes.get('+99363000000'), register: bad } })).status, 400, JSON.stringify(bad));
+    }
+    const created = await verify('+99363000001', { register });
+    assert.equal(created.status, 200);
+    assert.equal(created.data.created, true);
+    assert.equal(created.data.actor.role, 'volunteer');
+    assert.match(created.data.actor.id, /^v-[0-9a-f]{8}$/);
+    assert.equal(created.data.displayName, 'Aýgül');
+    const volunteer = created.data.token;
+
+    // Standing at the stage point, the new volunteer is the nearest one and is invited first.
+    const patient = await token('patient-1');
+    const first = (await request('/api/cases', { method: 'POST', token: patient, key: 'pv1', data: arrest })).data.id;
+    const dispatcher = await token('dispatcher-1');
+    const invited = (await request(`/api/cases/${first}`, { token: dispatcher })).data.invitations;
+    assert.equal(invited[0].actorId, created.data.actor.id);
+    assert.equal((await request(`/api/cases/${first}`, { token: volunteer })).data.volunteer.state, 'invited');
+    await request(`/api/cases/${first}/cancel`, { method: 'POST', token: dispatcher, data: { reason: 'test' } });
+
+    // "Available now" off: no more alerts; the admin register shows the kind.
+    for (const bad of [{}, { available: 'no' }, { location: { lat: 1 } }, { other: 1 }]) {
+      assert.equal((await request('/api/volunteers/me', { method: 'POST', token: volunteer, data: bad })).status, 400, JSON.stringify(bad));
+    }
+    assert.equal((await request('/api/volunteers/me', { method: 'POST', token: patient, data: { available: false } })).status, 403);
+    const off = await request('/api/volunteers/me', { method: 'POST', token: volunteer, data: { available: false, location: { lat: 37.9385, lng: 58.3952 } } });
+    assert.deepEqual([off.data.available, off.data.alertable, off.data.kind], [false, false, 'nurse']);
+    const second = (await request('/api/cases', { method: 'POST', token: patient, key: 'pv2', data: arrest })).data.id;
+    assert.ok(!(await request(`/api/cases/${second}`, { token: dispatcher })).data.invitations.some(item => item.actorId === created.data.actor.id));
+    const listed = (await request('/api/admin/volunteers', { token: await token('admin-1') })).data.volunteers.find(item => item.id === created.data.actor.id);
+    assert.deepEqual([listed.kind, listed.state], ['nurse', 'unavailable']);
+
+    // Signing in again with the same number reaches the same volunteer; the form data is not applied twice.
+    const again = await verify('+99363000001', { register: { ...register, displayName: 'Başga' } });
+    assert.deepEqual([again.data.created, again.data.actor.id, again.data.displayName], [false, created.data.actor.id, 'Aýgül']);
+
+    // A caller or staff number cannot become a volunteer through the form.
+    await verify('+99363000002');
+    assert.equal((await verify('+99363000002', { register })).data.error.messageKey, 'error.phone_not_volunteer');
+  });
+});

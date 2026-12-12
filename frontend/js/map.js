@@ -4,8 +4,13 @@ import { h } from './dom.js';
 const DEFAULT = { center: [37.9425, 58.3875], zoom: 13 };
 let tilesReachable = null;
 const TILE_PROVIDERS = [
-  // OpenStreetMap needs a Referer header (the panel sends its origin; without one OSM answers 200 with an
-  // "Access blocked" picture). Esri is the fallback when OSM tiles fail to load.
+  // The backend's tile cache first: same origin, fast on the LAN and still there when the venue has no internet.
+  {
+    url: '/tiles/{z}/{x}/{y}.png',
+    options: { maxZoom: 19, attribution: '© OpenStreetMap contributors' },
+  },
+  // Direct OpenStreetMap needs a Referer header (the panel sends its origin; without one OSM answers 200 with an
+  // "Access blocked" picture). Esri is the last fallback.
   {
     url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     options: { maxZoom: 19, attribution: '© OpenStreetMap contributors' },
@@ -49,7 +54,7 @@ export function createMap(container, { center, zoom, bounds } = {}) {
   observer.observe(container);
   map.on('unload', () => observer.disconnect());
 
-  // Basemap chain: OpenStreetMap → Esri → offline grid.
+  // Basemap chain: backend tile cache → OpenStreetMap → Esri → offline grid.
   // A provider counts as down when nothing has loaded and several tiles failed; markers and routes never depend on it.
   let provider = tilesReachable === false ? TILE_PROVIDERS.length : 0;
   let tiles = null;

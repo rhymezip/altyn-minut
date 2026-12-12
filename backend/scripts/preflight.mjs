@@ -123,7 +123,14 @@ if (tokens['superadmin-1']) {
   else warn('Android SMS derwezesi jogap bermeýär', 'telefonyň Wi-Fi-yny, «Local server»-i we zarýadyny barlaň');
 }
 
-section('7. Internet (karta plitalary)');
+section('7. Karta');
+try {
+  const cached = await fetch(`${LOCAL}/tiles/15/21699/12645.png`, { signal: AbortSignal.timeout(10000) });
+  if (cached.ok) ok('Karta keşi işleýär (sahna meýdançasy taýýar)', '/tiles/15/21699/12645.png');
+  else warn('Karta keşinde sahna meýdançasy ýok', 'internet bar wagty paneli açyp kartany bir gezek aýlaň');
+} catch {
+  warn('Karta keşi barlanyp bilinmedi');
+}
 try {
   const tile = await fetch('https://tile.openstreetmap.org/15/21699/12645.png', { method: 'HEAD', headers: { Referer: 'http://localhost/' }, signal: AbortSignal.timeout(4000) });
   if (tile.ok) ok('Karta plitalary (OpenStreetMap) ýüklenýär');

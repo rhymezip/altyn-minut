@@ -65,7 +65,7 @@ Başlangıçta backend, PostgreSQL şema geçişlerini uygular ve demo kaynaklar
 
 ## Web panel
 
-Backend çalışırken tarayıcıda `http://127.0.0.1:3001/` (ağdan `http://<dizüstü-ip>:3001/`) açın. Panel `frontend/` klasöründedir, derleme gerektirmez ve backend tarafından sunulur; CDN veya dış yazı tipi kullanmadığı için internetsiz sahne ağında da çalışır (yalnız harita döşemeleri internet ister, yoksa işaretçiler ve rotalar düz zeminde çizilir).
+Backend çalışırken tarayıcıda `http://127.0.0.1:3001/` (ağdan `http://<dizüstü-ip>:3001/`) açın. Panel `frontend/` klasöründedir, derleme gerektirmez ve backend tarafından sunulur; CDN veya dış yazı tipi kullanmadığı için internetsiz sahne ağında da çalışır. Harita döşemeleri backend'in önbelleğinden gelir: provada bir kez görüntülenen bölge `backend/data/tiles/` altında kalır ve sahnede internet olmasa da keskin açılır (hiç görülmemiş bölgede işaretçiler ve rotalar düz zeminde çizilir).
 
 | Hesap | PIN | Ekran |
 | --- | --- | --- |

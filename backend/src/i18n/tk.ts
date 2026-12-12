@@ -280,4 +280,6 @@ export const tk: Dictionary = {
   'error.code_attempts': 'Nädogry kod gaty köp girizildi. Täze kod soraň.',
   'error.code_rate': 'Gaty köp kod soraldy. 10 minutdan soň gaýtadan synanyşyň.',
   'auth.code_sent': 'Kod serweriň terminalyna iberildi (lokal demo: SMS ýok).',
+  'error.register_role': 'Telefon formy bilen diňe meýletinçiler hasaba alynýar.',
+  'error.phone_not_volunteer': 'Bu belgi meýletinçi däl hasaba degişli.',
 };

@@ -41,7 +41,7 @@ npm run build
 npm start
 ```
 
-Varsayılan `DATABASE_URL` her iki seçenekte de aynıdır: `postgres://altyn:altyn_demo@127.0.0.1:54329/altyn_minut`. Şema geçişleri başlangıçta uygulanır, mevcut bir geliştirme veritabanı (örneğin sürüm 3, 4 veya 5) güncel sürüme (6) kendiliğinden yükseltilir ve veri kaybolmaz.
+Varsayılan `DATABASE_URL` her iki seçenekte de aynıdır: `postgres://altyn:altyn_demo@127.0.0.1:54329/altyn_minut`. Şema geçişleri başlangıçta uygulanır, mevcut bir geliştirme veritabanı (örneğin sürüm 3–6) güncel sürüme (7) kendiliğinden yükseltilir ve veri kaybolmaz.
 
 Telefonlar ve projektör aynı ağdan bağlanacaksa backend'i `HOST=0.0.0.0 npm start` ile başlatın ve güvenlik duvarında Node'a izin verin.
 
@@ -71,7 +71,7 @@ Backend çalışırken tarayıcıda `http://127.0.0.1:3001/` (ağdan `http://<di
 | `admin-1` | 2026 | Özet, analitik, gönüllü kaydı (doğrulama, sertifika), ön konumlandırma, audit, salt okunur çağrılar |
 | `superadmin-1` | 2026 | Admin'in her şeyi, ek olarak hesaplar ve PIN'ler, ayarlar (SMS numarası 03, simülasyon, sıfırlama), Android SMS ağ geçidi, demo sıfırlama |
 
-Oturumlar JWT'dir ve backend yeniden başlasa da düşmez. Super admin bir hesabın PIN'ini değiştirir veya hesabı kapatırsa o hesabın oturumları anında kapanır. Arayüz varsayılan olarak Türkmencedir, sağ üstten `RU` ve `EN` seçilebilir.
+Giriş iki yolla yapılır: hesap ve PIN, ya da **telefon numarası ve tek kullanımlık kod**. Kod SMS ile gelmez; uygulama localde çalıştığı için backend'in açık olduğu terminalde büyük bir kutu içinde görünür, verilen her JWT de orada yazılır (`AUTH_TERMINAL_LOG=0` kapatır). Super admin bir numarayı herhangi bir hesaba bağlayabilir; bilinmeyen numara yeni bir hasta hesabı açar. Oturumlar JWT'dir ve backend yeniden başlasa da düşmez. Super admin bir hesabın PIN'ini değiştirir veya hesabı kapatırsa o hesabın oturumları anında kapanır. Arayüz varsayılan olarak Türkmencedir, sağ üstten `RU` ve `EN` seçilebilir.
 
 **Android SMS ağ geçidi (isteğe bağlı).** Sürekli açık bir Android telefona "SMS Gateway for Android" kurulur, "Local server" modu açılır ve backend `SMS_GATEWAY_URL`, `SMS_GATEWAY_USER`, `SMS_GATEWAY_PASSWORD`, `SMS_WEBHOOK_SECRET` ile başlatılır. Böylece internetsiz hastanın kodlu SMS'i gerçek vaka açar ve aile bildirimi gerçek SMS olarak gider. Adımlar panelde Sazlamalar ekranında ve [API rehberinde](docs/API.md#web-panel-ve-android-sms-ağ-geçidi).
 

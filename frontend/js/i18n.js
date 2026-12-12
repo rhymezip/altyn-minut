@@ -3,6 +3,7 @@
 import { session } from './api.js';
 
 const tk = {
+  'login.mode.pin': 'PIN bilen', 'login.mode.phone': 'Telefon kody', 'login.phone': 'Telefon belgisi', 'login.get_code': 'Kod al', 'login.code': '6 sanly kod', 'login.code_in_terminal': 'Kod serweriň terminalynda görkezildi (lokal demo, SMS ýok). Şol ýerden göçüriň.', 'login.change_phone': 'Başga belgi', 'login.phone_hint': 'Belgi haýsy hasaba baglanan bolsa, şol hasaba girýärsiňiz. Täze belgi täze jaň ediji hasabyny açýar (mobil programma üçin).', 'accounts.phone': 'Telefon', 'accounts.phone_button': 'Telefon', 'accounts.phone_title': '{id}: giriş telefony', 'accounts.phone_hint': 'Bu belgi bilen kod arkaly girip bolýar. Boş goýsaňyz baglanyşyk aýrylýar.', 'accounts.phone_saved': 'Telefon ýatda saklandy.',
   'common.language': 'Dil', 'common.loading': 'Ýüklenýär…', 'common.save': 'Ýatda sakla', 'common.cancel': 'Ýatyr', 'common.back': 'Yza',
   'common.yes': 'Hawa', 'common.no': 'Ýok', 'common.refresh': 'Täzele', 'common.arrived': 'Geldi', 'common.distance_m': '{m} m galdy',
   'role.dispatcher': 'Dispetçer', 'role.medic': 'Lukman', 'role.hospital': 'Hassahana', 'role.admin': 'Admin', 'role.superadmin': 'Super admin',
@@ -150,6 +151,7 @@ const tk = {
 };
 
 const ru = {
+  'login.mode.pin': 'По PIN', 'login.mode.phone': 'Код по телефону', 'login.phone': 'Номер телефона', 'login.get_code': 'Получить код', 'login.code': 'Код из 6 цифр', 'login.code_in_terminal': 'Код выведен в терминал сервера (локальное демо, без SMS). Скопируйте его оттуда.', 'login.change_phone': 'Другой номер', 'login.phone_hint': 'Вы входите в учётную запись, привязанную к номеру. Новый номер создаёт учётную запись звонящего (для мобильного приложения).', 'accounts.phone': 'Телефон', 'accounts.phone_button': 'Телефон', 'accounts.phone_title': '{id}: телефон для входа', 'accounts.phone_hint': 'С этим номером можно войти по коду. Пустое поле удаляет привязку.', 'accounts.phone_saved': 'Телефон сохранён.',
   'common.language': 'Язык', 'common.loading': 'Загрузка…', 'common.save': 'Сохранить', 'common.cancel': 'Отмена', 'common.back': 'Назад',
   'common.yes': 'Да', 'common.no': 'Нет', 'common.refresh': 'Обновить', 'common.arrived': 'На месте', 'common.distance_m': 'осталось {m} м',
   'role.dispatcher': 'Диспетчер', 'role.medic': 'Медик', 'role.hospital': 'Больница', 'role.admin': 'Администратор', 'role.superadmin': 'Суперадмин',
@@ -297,6 +299,7 @@ const ru = {
 };
 
 const en = {
+  'login.mode.pin': 'With PIN', 'login.mode.phone': 'Phone code', 'login.phone': 'Phone number', 'login.get_code': 'Get code', 'login.code': '6-digit code', 'login.code_in_terminal': 'The code was printed in the server terminal (local demo, no SMS). Copy it from there.', 'login.change_phone': 'Other number', 'login.phone_hint': 'You sign in to the account bound to the number. A new number opens a caller account (for the mobile app).', 'accounts.phone': 'Phone', 'accounts.phone_button': 'Phone', 'accounts.phone_title': '{id}: sign-in phone', 'accounts.phone_hint': 'This number can sign in with a code. Leave empty to unbind.', 'accounts.phone_saved': 'Phone saved.',
   'common.language': 'Language', 'common.loading': 'Loading…', 'common.save': 'Save', 'common.cancel': 'Cancel', 'common.back': 'Back',
   'common.yes': 'Yes', 'common.no': 'No', 'common.refresh': 'Refresh', 'common.arrived': 'Arrived', 'common.distance_m': '{m} m to go',
   'role.dispatcher': 'Dispatcher', 'role.medic': 'Medic', 'role.hospital': 'Hospital', 'role.admin': 'Admin', 'role.superadmin': 'Super admin',

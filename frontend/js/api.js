@@ -94,6 +94,20 @@ export async function signIn(actorId, pin) {
   return result;
 }
 
+/** Phone sign-in, step 1: the backend prints the code in its terminal (local demo, no SMS). */
+export const requestCode = phone => request('POST', '/api/auth/request-code', { phone });
+
+/** Phone sign-in, step 2: the code from the terminal → JWT session. */
+export async function signInWithCode(phone, code) {
+  const result = await request('POST', '/api/auth/verify', { phone, code, lang: session.lang });
+  Object.assign(session, {
+    token: result.token, actor: result.actor, displayName: result.displayName, expiresAt: result.expiresAt,
+  });
+  persist();
+  emit('session', session);
+  return result;
+}
+
 export function signOut(reason) {
   live.stop();
   Object.assign(session, { token: null, actor: null, displayName: null, expiresAt: null });

@@ -1,4 +1,4 @@
-import { get, LANGS, live, on, restore, session, setLang, signIn, signOut } from './api.js';
+import { get, LANGS, live, on, requestCode, restore, session, setLang, signIn, signInWithCode, signOut } from './api.js';
 import { clear, h, startTickers, toast } from './dom.js';
 import { t } from './i18n.js';
 
@@ -73,35 +73,83 @@ function renderLogin(notice) {
   }, h('strong', t(`role.${item}`)), h('span', t(`role.${item}.hint`))));
   clear(suggestions, ACCOUNT_CHOICES[role].map(id => h('option', { value: id })));
 
-  const form = h('form.stack', {
-    onsubmit: async event => {
+  async function finish(result) {
+    if (!PANEL_ROLES.includes(result.actor.role)) {
+      signOut('mobile');
+      return;
+    }
+    start();
+  }
+
+  async function attempt(button, run, focusOnError) {
+    error.classList.add('hidden');
+    button.setAttribute('aria-busy', 'true');
+    button.disabled = true;
+    try {
+      await run();
+    } catch (problem) {
+      clear(error, problem.message);
+      error.classList.remove('hidden');
+      focusOnError?.select();
+    } finally {
+      button.removeAttribute('aria-busy');
+      button.disabled = false;
+    }
+  }
+
+  const pinForm = h('form.stack', {
+    onsubmit: event => {
       event.preventDefault();
-      error.classList.add('hidden');
-      submit.setAttribute('aria-busy', 'true');
-      submit.disabled = true;
-      try {
-        const result = await signIn(account.value.trim(), pin.value);
-        if (!PANEL_ROLES.includes(result.actor.role)) {
-          signOut('mobile');
-          return;
-        }
-        start();
-      } catch (problem) {
-        clear(error, problem.message);
-        error.classList.remove('hidden');
-        pin.select();
-      } finally {
-        submit.removeAttribute('aria-busy');
-        submit.disabled = false;
-      }
+      attempt(submit, async () => finish(await signIn(account.value.trim(), pin.value)), pin);
     },
   },
   h('div.role-picker', pickers),
   h('label.field', t('login.account'), account, suggestions),
   h('label.field', t('login.pin'), pin),
-  error,
   submit,
   h('p.small.muted', t('login.demo_hint')));
+
+  // Phone + one-time code. The code is printed in the backend's terminal, not sent by SMS (local demo).
+  const phone = h('input', { type: 'tel', inputmode: 'tel', autocomplete: 'tel', placeholder: '+993 6X XX XX XX', required: true });
+  const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]{6}', maxlength: 6, placeholder: '••••••', style: { letterSpacing: '0.4em', fontSize: '20px', textAlign: 'center' } });
+  const askButton = h('button.btn.primary.block', { type: 'submit' }, t('login.get_code'));
+  const verifyButton = h('button.btn.gold.big.block', { type: 'button' }, t('login.submit'));
+  const codeStep = h('div.stack.hidden',
+    h('div.notice.gold', h('span.icon', '⌨'), h('span', t('login.code_in_terminal'))),
+    h('label.field', t('login.code'), code),
+    verifyButton,
+    h('button.btn.ghost.small', { type: 'button', onclick: () => { codeStep.classList.add('hidden'); phone.focus(); } }, t('login.change_phone')));
+  verifyButton.addEventListener('click', () => attempt(verifyButton, async () => finish(await signInWithCode(phone.value.trim(), code.value.trim())), code));
+  code.addEventListener('keydown', event => { if (event.key === 'Enter') { event.preventDefault(); verifyButton.click(); } });
+  const phoneForm = h('form.stack.hidden', {
+    onsubmit: event => {
+      event.preventDefault();
+      attempt(askButton, async () => {
+        const sent = await requestCode(phone.value.trim());
+        phone.value = sent.phone;
+        codeStep.classList.remove('hidden');
+        code.value = '';
+        code.focus();
+      }, phone);
+    },
+  },
+  h('label.field', t('login.phone'), phone),
+  askButton,
+  codeStep,
+  h('p.small.muted', t('login.phone_hint')));
+
+  const modes = ['pin', 'phone'].map(mode => h('button', {
+    type: 'button', role: 'tab', 'aria-selected': String(mode === 'pin'),
+    onclick: () => {
+      for (const tab of modes) tab.setAttribute('aria-selected', String(tab.dataset.mode === mode));
+      pinForm.classList.toggle('hidden', mode !== 'pin');
+      phoneForm.classList.toggle('hidden', mode !== 'phone');
+      error.classList.add('hidden');
+      (mode === 'pin' ? pin : phone).focus();
+    },
+    dataset: { mode },
+  }, t(`login.mode.${mode}`)));
+  const form = h('div.stack', h('div.tabs', { role: 'tablist', style: { marginBottom: 0 } }, modes), error, pinForm, phoneForm);
 
   const pulse = h('div');
   pulse.innerHTML = '<svg class="pulse-line" viewBox="0 0 420 64" aria-hidden="true"><path d="M0 34 H120 L138 34 L150 8 L166 58 L180 20 L192 34 H260 L272 30 L282 34 H420"/></svg>';

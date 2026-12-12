@@ -284,6 +284,13 @@ export const en = {
   'volunteer.state.cert_expired': 'CPR certificate expired',
   'volunteer.state.unavailable': 'Not available',
   'volunteer.state.disabled': 'Account disabled',
+  'error.phone_format': 'Enter a phone number of 6 to 15 digits, for example +99361234567.',
+  'error.phone_taken': 'This phone number already belongs to another account.',
+  'error.code_format': 'The code has 6 digits.',
+  'error.code_invalid': 'The code is wrong or expired. Request a new one.',
+  'error.code_attempts': 'Too many wrong codes. Request a new one.',
+  'error.code_rate': 'Too many codes requested. Try again in 10 minutes.',
+  'auth.code_sent': 'The code was sent to the server terminal (local demo: no SMS).',
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

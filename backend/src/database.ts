@@ -192,6 +192,19 @@ const migrations = [
       value TEXT NOT NULL
     );
   `,
+  // Phone sign-in: a login phone per account and one-time codes (stored only as an HMAC, never in clear).
+  `
+    ALTER TABLE actors ADD COLUMN IF NOT EXISTS phone TEXT;
+    CREATE UNIQUE INDEX IF NOT EXISTS actors_phone ON actors(phone) WHERE phone IS NOT NULL;
+    CREATE TABLE IF NOT EXISTS login_codes (
+      phone TEXT PRIMARY KEY,
+      code_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      sent_in_window INTEGER NOT NULL DEFAULT 0,
+      window_start TEXT NOT NULL
+    );
+  `,
 ];
 
 /** Idempotent fixture upsert: changed fixtures reach existing databases. */

@@ -3,9 +3,11 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  Admin, isOversight, isSuperadmin, parseAccountInput, parseAccountPatch, parseSettingsPatch, parseVolunteerPatch,
-  verifyPin,
+  Admin, isOversight, isSuperadmin, normalizePhone, parseAccountInput, parseAccountPatch, parseSettingsPatch,
+  parseVolunteerPatch, verifyPin, type AccountRow,
 } from './admin.js';
+import { CODE_TTL_SECONDS, LoginCodes } from './otp.js';
+import { printLoginCode, printToken, terminalAuthLog } from './terminal.js';
 import { newSecret, secretFromEnv, signToken, verifyToken } from './auth.js';
 import { Cases, type CapabilityInput, type NewCaseInput, type VitalsInput } from './cases.js';
 import { decodeQr, encodeQr, QR_PREFIX, validateMedicalId } from './medicalId.js';
@@ -393,6 +395,10 @@ async function serveStatic(root: string, pathname: string, response: ServerRespo
 
 export async function createApp(options: {
   databaseUrl: string; origins?: string[]; simulation?: SimulatorOptions; panelDir?: string | false;
+  /** Where sign-in codes go besides the terminal (tests read them here). */
+  onLoginCode?: (phone: string, code: string) => void;
+  /** Print codes and issued JWTs in this terminal. Default: on when stdout is a terminal (AUTH_TERMINAL_LOG). */
+  terminalLog?: boolean;
 }) {
   const db = new Database(options.databaseUrl);
   let secret: Buffer;
@@ -407,6 +413,18 @@ export async function createApp(options: {
   const adminRead = <T>(lang: Lang, run: (admin: Admin) => Promise<T>) => db.read(client => run(new Admin(client, lang)));
   const adminWrite = <T>(lang: Lang, run: (admin: Admin) => Promise<T>) => db.write(client => run(new Admin(client, lang)));
   const settings = () => adminRead(DEFAULT_LANG, admin => admin.settings());
+  const terminalLog = options.terminalLog ?? terminalAuthLog();
+
+  /** The session response for an account (PIN or phone code); the JWT is also printed in the terminal. */
+  function issueSession(account: AccountRow, lang: Lang | undefined, via: 'pin' | 'code') {
+    const actor: Actor = { id: account.id, role: account.role };
+    const { token, claims } = signToken(secret, { ...actor, ver: account.token_version, ...(lang ? { lang } : {}) });
+    if (terminalLog) printToken({ ...actor, displayName: account.display_name }, token, claims, via);
+    return {
+      token, tokenType: 'Bearer' as const, actor, displayName: account.display_name, lang: lang ?? DEFAULT_LANG,
+      expiresAt: new Date(claims.exp * 1000).toISOString(),
+    };
+  }
   // One pair of request-scoped wrappers: every Cases gets the request language and the simulator's in-memory info.
   const readIn = <T>(lang: Lang, run: (cases: Cases) => Promise<T>) => (
     db.read(client => run(new Cases(client, { lang, simulation: sim.info }))));
@@ -622,13 +640,45 @@ export async function createApp(options: {
       // Same answer for an unknown account and a wrong PIN; a disabled account is named only after a valid PIN.
       if (!account || !await verifyPin(pin, account.pin_hash)) unauthenticated('error.invalid_credentials');
       if (account.disabled) throw apiError(403, 'FORBIDDEN', 'error.account_disabled');
-      const lang = data.lang as Lang | undefined;
-      const actor: Actor = { id: account.id, role: account.role };
-      const { token, claims } = signToken(secret, { ...actor, ver: account.token_version, ...(lang ? { lang } : {}) });
+      send(response, 200, issueSession(account, data.lang as Lang | undefined, 'pin'));
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/request-code') {
+      // Phone sign-in, step 1. The code is printed in this backend's terminal (local demo, no SMS).
+      const data = await body(request);
+      fields(data, ['phone']);
+      const phone = normalizePhone(data.phone);
+      const issued = await db.write(client => new LoginCodes(client, secret).issue(phone));
+      if (terminalLog) printLoginCode(phone, issued.code, issued.expiresAt);
+      options.onLoginCode?.(phone, issued.code);
       send(response, 200, {
-        token, tokenType: 'Bearer', actor, displayName: account.display_name, lang: lang ?? DEFAULT_LANG,
-        expiresAt: new Date(claims.exp * 1000).toISOString(),
+        sent: true, channel: 'terminal', phone, expiresAt: issued.expiresAt, expiresInSeconds: CODE_TTL_SECONDS,
+        message: t('auth.code_sent', {}, requestLang(request)), messageCode: 'auth.code_sent',
       });
+      return;
+    }
+
+    if (method === 'POST' && pathname === '/api/auth/verify') {
+      // Phone sign-in, step 2: a valid code signs in to the account bound to the number, or opens a caller account.
+      const data = await body(request);
+      fields(data, ['phone', 'code', 'lang']);
+      const phone = normalizePhone(data.phone);
+      if (typeof data.code !== 'string' || !/^[0-9]{6}$/.test(data.code)) invalid('error.code_format');
+      if (data.lang !== undefined && !isLang(data.lang)) invalid('error.lang', { allowed: languages.join(', ') });
+      const code = data.code;
+      const result = await db.write(async client => {
+        const outcome = await new LoginCodes(client, secret).verify(phone, code);
+        if (outcome !== 'ok') return { outcome };
+        const admin = new Admin(client, DEFAULT_LANG);
+        const existing = await admin.accountByPhone(phone);
+        return { outcome, account: existing ?? await admin.createPhoneAccount(phone), created: !existing };
+      });
+      // Thrown after the commit, so a wrong code still counts as an attempt.
+      if (result.outcome !== 'ok') LoginCodes.fail(result.outcome);
+      const { account, created } = result;
+      if (account.disabled) throw apiError(403, 'FORBIDDEN', 'error.account_disabled');
+      send(response, 200, { ...issueSession(account, data.lang as Lang | undefined, 'code'), created });
       return;
     }
 

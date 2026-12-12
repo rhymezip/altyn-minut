@@ -273,4 +273,11 @@ export const ru: Dictionary = {
   'volunteer.state.cert_expired': 'Сертификат СЛР просрочен',
   'volunteer.state.unavailable': 'Недоступен',
   'volunteer.state.disabled': 'Учётная запись отключена',
+  'error.phone_format': 'Введите номер телефона из 6–15 цифр, например +99361234567.',
+  'error.phone_taken': 'Этот номер уже привязан к другой учётной записи.',
+  'error.code_format': 'Код состоит из 6 цифр.',
+  'error.code_invalid': 'Код неверный или истёк. Запросите новый.',
+  'error.code_attempts': 'Слишком много неверных попыток. Запросите новый код.',
+  'error.code_rate': 'Запрошено слишком много кодов. Повторите через 10 минут.',
+  'auth.code_sent': 'Код выведен в терминал сервера (локальное демо: без SMS).',
 };

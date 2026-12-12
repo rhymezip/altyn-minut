@@ -3180,6 +3180,116 @@
           }
         }
       }
+    },
+    "/api/auth/request-code": {
+      "post": {
+        "operationId": "requestLoginCode",
+        "summary": "Telefonla giriş 1: 6 haneli kod iste (kod sunucu terminaline basılır)",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Kod üretildi.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeSent"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
+    },
+    "/api/auth/verify": {
+      "post": {
+        "operationId": "verifyLoginCode",
+        "summary": "Telefonla giriş 2: kodu doğrula, JWT al (numara bağlı hesaba veya yeni hasta hesabına)",
+        "security": [],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Lang"
+          },
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeVerify"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Oturum (JWT).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhoneSession"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Error400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Error401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          },
+          "413": {
+            "$ref": "#/components/responses/Error413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Error415"
+          },
+          "429": {
+            "$ref": "#/components/responses/Error429"
+          },
+          "500": {
+            "$ref": "#/components/responses/Error500"
+          }
+        }
+      }
     }
   },
   "x-websocket": {
@@ -7420,6 +7530,17 @@
           "liveConnections": {
             "type": "integer",
             "description": "Açık WebSocket bağlantıları."
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Telefonla girişte kullanılan numara."
           }
         },
         "required": [
@@ -7431,7 +7552,8 @@
           "fixture",
           "ownPin",
           "createdAt",
-          "liveConnections"
+          "liveConnections",
+          "phone"
         ]
       },
       "AccountList": {
@@ -7504,6 +7626,9 @@
           "pin": {
             "type": "string",
             "pattern": "^[0-9]{4,12}$"
+          },
+          "phone": {
+            "type": "string"
           }
         }
       },
@@ -7529,6 +7654,16 @@
           },
           "disabled": {
             "type": "boolean"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -7626,6 +7761,145 @@
             "type": "string"
           }
         }
+      },
+      "CodeRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "phone"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeSent": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sent",
+          "channel",
+          "phone",
+          "expiresAt",
+          "expiresInSeconds",
+          "message",
+          "messageCode"
+        ],
+        "properties": {
+          "sent": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "terminal"
+            ],
+            "description": "Lokal demo: kod sunucunun terminaline basılır, SMS gönderilmez. Kod yanıtta asla yoktur."
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^\\+?[0-9]{6,15}$",
+            "description": "Boşluk, tire, nokta ve parantez atılır."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresInSeconds": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string"
+          },
+          "messageCode": {
+            "type": "string"
+          }
+        }
+      },
+      "CodeVerify": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "phone",
+          "code"
+        ],
+        "properties": {
+          "phone": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^[0-9]{6}$"
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "tk",
+              "ru",
+              "en"
+            ]
+          }
+        }
+      },
+      "PhoneSession": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "HS256 imzalı JWT (header.payload.signature). Opak Bearer olarak taşıyın."
+          },
+          "tokenType": {
+            "type": "string",
+            "enum": [
+              "Bearer"
+            ]
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "displayName": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lang": {
+            "type": "string",
+            "enum": [
+              "tk",
+              "ru",
+              "en"
+            ],
+            "description": "Oturum dili (seçilmediyse varsayılan tk)."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "JWT bitişi (12 saat)."
+          },
+          "created": {
+            "type": "boolean",
+            "description": "true: bu numarayla yeni hasta hesabı açıldı."
+          }
+        },
+        "required": [
+          "token",
+          "tokenType",
+          "actor",
+          "displayName",
+          "lang",
+          "expiresAt",
+          "created"
+        ]
       }
     },
     "responses": {
@@ -7711,6 +7985,16 @@
       },
       "Error503": {
         "description": "Demo oturum kapasitesi geçici olarak dolu.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "Error429": {
+        "description": "Çok fazla istek (kod isteme veya deneme sınırı).",
         "content": {
           "application/json": {
             "schema": {

@@ -34,7 +34,7 @@ export function mount(main, ctx) {
     h('div.card.flush',
       h('div.row.between', { style: { padding: '14px 16px' } }, h('div.stack.tight', h('h3', t('accounts.list')), h('p.small.muted', t('accounts.list_hint'))), roleFilter),
       h('div.table-wrap', h('table.data',
-        h('thead', h('tr', [t('accounts.id'), t('accounts.name'), t('accounts.role'), t('accounts.pin'), t('accounts.connections'), t('accounts.status'), ''].map(text => h('th', text)))),
+        h('thead', h('tr', [t('accounts.id'), t('accounts.name'), t('accounts.role'), t('accounts.phone'), t('accounts.pin'), t('accounts.connections'), t('accounts.status'), ''].map(text => h('th', text)))),
         tbody)))));
 
   async function changePin(account) {
@@ -47,6 +47,20 @@ export function mount(main, ctx) {
     if (value) await busy(null, async () => {
       await post(`/api/admin/accounts/${account.id}`, { pin: value });
       toast(t('accounts.pin_changed'), 'ok');
+      await load();
+    });
+  }
+
+  async function setPhone(account) {
+    const input = h('input', { type: 'tel', value: account.phone ?? '', placeholder: '+993 6X XX XX XX' });
+    const value = await dialog({
+      title: t('accounts.phone_title', { id: account.id }), confirm: t('common.save'), cancel: t('common.cancel'),
+      body: h('div.stack', h('label.field', t('accounts.phone'), input), h('p.small.muted', t('accounts.phone_hint'))),
+      read: () => input.value.trim(),
+    });
+    if (value !== null) await busy(null, async () => {
+      await post(`/api/admin/accounts/${account.id}`, { phone: value || null });
+      toast(t('accounts.phone_saved'), 'ok');
       await load();
     });
   }
@@ -85,6 +99,7 @@ export function mount(main, ctx) {
       h('td', h('strong', account.id), account.id === session.actor.id ? h('span.badge.gold', { style: { marginLeft: '6px' } }, t('accounts.you')) : null),
       h('td', account.displayName ?? h('span.faint', '—')),
       h('td', account.roleLabel),
+      h('td.mono', account.phone ?? h('span.faint', '—')),
       h('td', account.ownPin ? h('span.badge.green', t('accounts.own_pin')) : h('span.badge.amber', t('accounts.demo_pin'))),
       h('td.num', String(account.liveConnections)),
       h('td', account.disabled ? h('span.badge.red', t('accounts.disabled')) : h('span.badge.green', t('accounts.active')),
@@ -92,6 +107,7 @@ export function mount(main, ctx) {
       h('td', account.id === 'sms-inbox' ? h('span.small.faint', t('accounts.system')) : h('div.row.tight',
         h('button.btn.small', { type: 'button', onclick: () => changePin(account) }, t('accounts.pin_button')),
         h('button.btn.small', { type: 'button', onclick: () => rename(account) }, t('accounts.rename')),
+        h('button.btn.small', { type: 'button', onclick: () => setPhone(account) }, t('accounts.phone_button')),
         account.id === session.actor.id ? null : h(`button.btn.small${account.disabled ? '.ok' : '.danger'}`, { type: 'button', onclick: () => toggle(account) },
           account.disabled ? t('accounts.enable') : t('accounts.disable')))))));
   }
@@ -105,7 +121,7 @@ export function mount(main, ctx) {
       }
       render();
     } catch (error) {
-      clear(tbody, h('tr', h('td', { colspan: 7 }, h('div.notice.danger', error.message))));
+      clear(tbody, h('tr', h('td', { colspan: 8 }, h('div.notice.danger', error.message))));
     }
   }
   void load();

@@ -25,6 +25,14 @@ const ACCOUNT_ID = /^[a-z][a-z0-9-]{2,31}$/;
 const PIN = /^[0-9]{4,12}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const PHONE = /^\+?[0-9]{2,15}$/;
+const LOGIN_PHONE = /^\+?[0-9]{6,15}$/;
+
+/** Login phone number: spaces, dashes, dots and brackets are dropped; 6-15 digits with an optional leading +. */
+export function normalizePhone(value: unknown): string {
+  const phone = typeof value === 'string' ? value.replace(/[\s\-().]/g, '') : '';
+  if (!LOGIN_PHONE.test(phone)) invalid('error.phone_format');
+  return phone;
+}
 
 function invalid(key: MessageKey, params?: Params): never {
   throw apiError(400, 'INVALID_REQUEST', key, params);
@@ -84,12 +92,12 @@ function defaults(): Settings {
 
 export interface AccountRow {
   id: string; role: Role; display_name: string | null; pin_hash: string | null; disabled: boolean;
-  fixture: boolean; created_at: string | null; token_version: number;
+  fixture: boolean; created_at: string | null; token_version: number; phone: string | null;
 }
 
 export interface SettingsPatch { simulationEnabled?: boolean; demoResetEnabled?: boolean; smsNumber?: string }
-export interface AccountInput { id: string; role: CreatableRole; displayName?: string; pin: string }
-export interface AccountPatch { displayName?: string | null; pin?: string; disabled?: boolean }
+export interface AccountInput { id: string; role: CreatableRole; displayName?: string; pin: string; phone?: string }
+export interface AccountPatch { displayName?: string | null; pin?: string; disabled?: boolean; phone?: string | null }
 export interface VolunteerPatch { verified?: boolean; certExpires?: string; available?: boolean }
 
 export function parseSettingsPatch(data: Record<string, unknown>): SettingsPatch {
@@ -115,17 +123,19 @@ function displayName(value: unknown): string | null {
 }
 
 export function parseAccountInput(data: Record<string, unknown>): AccountInput {
-  if (Object.keys(data).some(key => !['id', 'role', 'displayName', 'pin'].includes(key))) invalid('error.unexpected_field');
+  if (Object.keys(data).some(key => !['id', 'role', 'displayName', 'pin', 'phone'].includes(key))) invalid('error.unexpected_field');
   if (typeof data.id !== 'string' || !ACCOUNT_ID.test(data.id)) invalid('error.account_id');
   const role = creatableRoles.find(item => item === data.role) ?? invalid('error.account_role', { allowed: creatableRoles.join(', ') });
   if (!validPinFormat(data.pin)) invalid('error.pin_format');
   const name = data.displayName === undefined ? undefined : displayName(data.displayName) ?? undefined;
-  return { id: data.id, role, pin: data.pin, ...(name ? { displayName: name } : {}) };
+  const phone = data.phone === undefined ? undefined : normalizePhone(data.phone);
+  return { id: data.id, role, pin: data.pin, ...(name ? { displayName: name } : {}), ...(phone ? { phone } : {}) };
 }
 
 export function parseAccountPatch(data: Record<string, unknown>): AccountPatch {
-  if (Object.keys(data).some(key => !['displayName', 'pin', 'disabled'].includes(key))) invalid('error.unexpected_field');
+  if (Object.keys(data).some(key => !['displayName', 'pin', 'disabled', 'phone'].includes(key))) invalid('error.unexpected_field');
   const patch: AccountPatch = {};
+  if (data.phone !== undefined) patch.phone = data.phone === null ? null : normalizePhone(data.phone);
   if (data.displayName !== undefined) patch.displayName = displayName(data.displayName);
   if (data.pin !== undefined) {
     if (!validPinFormat(data.pin)) invalid('error.pin_format');
@@ -227,18 +237,42 @@ export class Admin {
     return {
       id: row.id, role: row.role, roleLabel: t(`role.${row.role}`, {}, this.lang),
       displayName: row.display_name, disabled: row.disabled, fixture: row.fixture,
-      ownPin: row.pin_hash !== null, createdAt: row.created_at, liveConnections,
+      ownPin: row.pin_hash !== null, createdAt: row.created_at, liveConnections, phone: row.phone,
     };
+  }
+
+  /** The account a verified phone number signs in to. */
+  accountByPhone(phone: string) {
+    return this.first<AccountRow>('SELECT * FROM actors WHERE phone = $1', phone);
+  }
+
+  /** First sign-in with a new phone number: a caller (patient) account bound to that number. */
+  async createPhoneAccount(phone: string): Promise<AccountRow> {
+    const now = this.clock().toISOString();
+    const id = `p-${randomBytes(4).toString('hex')}`;
+    await this.db.query(`
+      INSERT INTO actors (id, role, display_name, pin_hash, disabled, fixture, created_at, phone)
+      VALUES ($1, 'patient', NULL, NULL, FALSE, FALSE, $2, $3)
+    `, [id, now, phone]);
+    await this.db.query('INSERT INTO audit (case_id, actor_id, action, created_at, detail) VALUES (NULL, $1, $2, $3, $4)',
+      [id, 'account_create_phone', now, JSON.stringify({ id, role: 'patient' })]);
+    return (await this.account(id))!;
+  }
+
+  private async phoneFree(phone: string, except?: string) {
+    const owner = await this.accountByPhone(phone);
+    if (owner && owner.id !== except) throw apiError(409, 'CONFLICT', 'error.phone_taken');
   }
 
   async createAccount(actor: Actor, input: AccountInput) {
     if (!isSuperadmin(actor)) forbidden();
     if (await this.account(input.id)) throw apiError(409, 'CONFLICT', 'error.account_exists');
+    if (input.phone) await this.phoneFree(input.phone);
     const now = this.clock().toISOString();
     await this.db.query(`
-      INSERT INTO actors (id, role, display_name, pin_hash, disabled, fixture, created_at)
-      VALUES ($1, $2, $3, $4, FALSE, FALSE, $5)
-    `, [input.id, input.role, input.displayName ?? null, await hashPin(input.pin), now]);
+      INSERT INTO actors (id, role, display_name, pin_hash, disabled, fixture, created_at, phone)
+      VALUES ($1, $2, $3, $4, FALSE, FALSE, $5, $6)
+    `, [input.id, input.role, input.displayName ?? null, await hashPin(input.pin), now, input.phone ?? null]);
     await this.audit(actor, 'account_create', { id: input.id, role: input.role }, now);
     return this.accountView((await this.account(input.id))!, 0);
   }
@@ -254,7 +288,9 @@ export class Admin {
         if (Number(others?.count ?? 0) === 0) throw apiError(409, 'CONFLICT', 'error.last_superadmin');
       }
     }
+    if (patch.phone) await this.phoneFree(patch.phone, id);
     const now = this.clock().toISOString();
+    if (patch.phone !== undefined) await this.db.query('UPDATE actors SET phone = $1 WHERE id = $2', [patch.phone, id]);
     if (patch.displayName !== undefined) {
       await this.db.query('UPDATE actors SET display_name = $1 WHERE id = $2', [patch.displayName, id]);
     }
@@ -269,6 +305,7 @@ export class Admin {
       id, ...(patch.displayName !== undefined ? { displayName: patch.displayName } : {}),
       ...(patch.pin !== undefined ? { pinChanged: true } : {}),
       ...(patch.disabled !== undefined ? { disabled: patch.disabled } : {}),
+      ...(patch.phone !== undefined ? { phoneChanged: true } : {}),
     }, now);
     return this.accountView((await this.account(id))!, liveConnections(id));
   }

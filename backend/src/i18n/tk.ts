@@ -273,4 +273,11 @@ export const tk: Dictionary = {
   'volunteer.state.cert_expired': 'YÝR şahadatnamasynyň möhleti geçen',
   'volunteer.state.unavailable': 'Elýeterli däl',
   'volunteer.state.disabled': 'Hasap öçürilen',
+  'error.phone_format': '6-dan 15-e çenli sanly telefon belgisini giriziň, meselem +99361234567.',
+  'error.phone_taken': 'Bu telefon belgisi başga hasaba degişli.',
+  'error.code_format': 'Kod 6 sandan ybarat.',
+  'error.code_invalid': 'Kod nädogry ýa-da möhleti geçen. Täze kod soraň.',
+  'error.code_attempts': 'Nädogry kod gaty köp girizildi. Täze kod soraň.',
+  'error.code_rate': 'Gaty köp kod soraldy. 10 minutdan soň gaýtadan synanyşyň.',
+  'auth.code_sent': 'Kod serweriň terminalyna iberildi (lokal demo: SMS ýok).',
 };

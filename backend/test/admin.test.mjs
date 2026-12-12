@@ -20,6 +20,8 @@ const arrest = {
 };
 
 async function withApp(run, appOptions = {}) {
+  const codes = new Map();
+  appOptions = { onLoginCode: (phone, code) => codes.set(phone, code), terminalLog: false, ...appOptions };
   const database = process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL;
   const admin = new Client({ connectionString: database });
   await admin.connect();
@@ -61,7 +63,7 @@ async function withApp(run, appOptions = {}) {
       await app.close();
       address = await start();
     };
-    await run({ request, login, token, subscribe, restart, admin, schema, app: () => app });
+    await run({ request, login, token, subscribe, restart, admin, schema, app: () => app, codes });
   } finally {
     for (const socket of sockets) socket.terminate();
     await app?.close();
@@ -390,4 +392,70 @@ test('web panel is served by the backend with a strict CSP; traversal and unknow
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('phone sign-in: the code goes to the terminal (not SMS), signs in once, and binds or opens an account', async () => {
+  await withApp(async ({ request, codes, token }) => {
+    const ask = phone => request('/api/auth/request-code', { method: 'POST', data: { phone } });
+    const verify = (phone, code, extra = {}) => request('/api/auth/verify', { method: 'POST', data: { phone, code, ...extra } });
+    for (const phone of ['12', 'abc', '+99361234567890123', 42]) assert.equal((await ask(phone)).status, 400, String(phone));
+    const sent = await ask('+993 61 23-45-67');
+    assert.equal(sent.status, 200);
+    assert.deepEqual([sent.data.sent, sent.data.channel, sent.data.phone, sent.data.expiresInSeconds], [true, 'terminal', '+99361234567', 300]);
+    assert.equal(sent.data.code, undefined, 'the code is never in the HTTP response');
+    const code = codes.get('+99361234567');
+    assert.match(code, /^[0-9]{6}$/);
+    const wrong = code === '000000' ? '111111' : '000000';
+    assert.equal((await verify('+99361234567', wrong)).data.error.messageKey, 'error.code_invalid');
+    assert.equal((await verify('+99361234567', '12ab56')).status, 400);
+    assert.equal((await verify('+99300000000', code)).status, 401, 'a code only works for its own number');
+
+    const first = await verify('+99361234567', code, { lang: 'ru' });
+    assert.equal(first.status, 200);
+    assert.equal(first.data.created, true);
+    assert.equal(first.data.actor.role, 'patient');
+    assert.match(first.data.actor.id, /^p-[0-9a-f]{8}$/);
+    assert.equal(first.data.lang, 'ru');
+    assert.equal(first.data.token.split('.').length, 3);
+    assert.equal((await request('/api/cases', { token: first.data.token })).status, 200);
+    assert.equal((await verify('+99361234567', code)).status, 401, 'single use');
+
+    // The same number signs in to the same account again.
+    await ask('+99361234567');
+    const again = await verify('+99361234567', codes.get('+99361234567'));
+    assert.deepEqual([again.data.created, again.data.actor.id], [false, first.data.actor.id]);
+
+    // A super admin binds a number to a staff account; the code then signs in as that account.
+    const superToken = await token('superadmin-1');
+    assert.equal((await request('/api/admin/accounts/dispatcher-1', { method: 'POST', token: superToken, data: { phone: '+99361234567' } })).data.error.messageKey, 'error.phone_taken');
+    const bound = await request('/api/admin/accounts/dispatcher-1', { method: 'POST', token: superToken, data: { phone: '+993 65 000 001' } });
+    assert.equal(bound.data.phone, '+99365000001');
+    await ask('+99365000001');
+    const staff = await verify('+99365000001', codes.get('+99365000001'));
+    assert.deepEqual([staff.data.created, staff.data.actor], [false, { id: 'dispatcher-1', role: 'dispatcher' }]);
+    const created = await request('/api/admin/accounts', { method: 'POST', token: superToken, data: { id: 'ops-9', role: 'admin', pin: '4321', phone: '+99365000002' } });
+    assert.equal(created.data.phone, '+99365000002');
+
+    // A disabled account cannot sign in by code either.
+    await request('/api/admin/accounts/dispatcher-1', { method: 'POST', token: superToken, data: { disabled: true } });
+    await ask('+99365000001');
+    assert.equal((await verify('+99365000001', codes.get('+99365000001'))).data.error.messageKey, 'error.account_disabled');
+  });
+});
+
+test('phone sign-in limits: five wrong codes burn the code, five requests per ten minutes', async () => {
+  await withApp(async ({ request, codes }) => {
+    const ask = phone => request('/api/auth/request-code', { method: 'POST', data: { phone } });
+    const verify = (phone, code) => request('/api/auth/verify', { method: 'POST', data: { phone, code } });
+    await ask('+99362000000');
+    const code = codes.get('+99362000000');
+    const wrong = code === '999999' ? '888888' : '999999';
+    for (let index = 0; index < 5; index++) assert.equal((await verify('+99362000000', wrong)).status, 401);
+    const locked = await verify('+99362000000', code);
+    assert.deepEqual([locked.status, locked.data.error.messageKey], [429, 'error.code_attempts'], 'even the right code is refused now');
+    for (let index = 0; index < 4; index++) assert.equal((await ask('+99362000000')).status, 200);
+    const limited = await ask('+99362000000');
+    assert.deepEqual([limited.status, limited.data.error.messageKey], [429, 'error.code_rate']);
+    assert.equal((await ask('+99362000001')).status, 200, 'other numbers are not affected');
+  });
 });

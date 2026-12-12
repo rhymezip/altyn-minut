@@ -1,0 +1,12 @@
+{
+  "name": "altyn-minut",
+  "private": true,
+  "description": "Shortcuts from the repository root; the projects live in backend/ and mobile/.",
+  "scripts": {
+    "preflight": "npm --prefix backend run preflight",
+    "backend": "npm --prefix backend run build && HOST=0.0.0.0 npm --prefix backend start",
+    "backend:test": "npm --prefix backend test",
+    "mobile": "npm --prefix mobile run start -- -c",
+    "walkthrough": "cd backend && ./scripts/demo-walkthrough.sh"
+  }
+}

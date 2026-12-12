@@ -55,7 +55,9 @@ curl -fsS http://127.0.0.1:3001/api/demo/session \
   -d '{"actorId":"dispatcher-1","pin":"2026"}'
 ```
 
-**Sahne öncesi kontrol:** backend çalışırken `backend/` içinde `npm run preflight` Postgres'i, şemayı, backend'i, telefonların erişeceği ağ adreslerini (`HOST=0.0.0.0` gerekip gerekmediği), demo hesaplarını, ayarları, bekleyen çağrıları, gönüllüleri, SMS ağ geçidini ve harita için interneti denetler; panel ve mobil için kullanılacak adresi basar. Hepsi ✔ ise "Sahna taýýar!" yazar.
+**Kısayollar (depo kökünden):** `npm run backend` (derler ve `HOST=0.0.0.0` ile başlatır), `npm run preflight`, `npm run mobile`, `npm run walkthrough`, `npm run backend:test`.
+
+**Sahne öncesi kontrol:** backend çalışırken `npm run preflight` (kökten veya `backend/` içinden) Postgres'i, şemayı, backend'i, telefonların erişeceği ağ adreslerini (`HOST=0.0.0.0` gerekip gerekmediği), demo hesaplarını, ayarları, bekleyen çağrıları, gönüllüleri, SMS ağ geçidini ve harita için interneti denetler; panel ve mobil için kullanılacak adresi basar. Hepsi ✔ ise "Sahna taýýar!" yazar.
 
 Sahne akışını baştan sona Türkmence prova etmek için API çalışırken `backend/` dizininde `API=http://127.0.0.1:3001 ./scripts/demo-walkthrough.sh` çalıştırın (`SPEED=20` hızlı kontrol). Betik demoyu sıfırlar, 12 adımı her cihazın oturumuyla oynatır ve bir adım başarısız olursa sıfırdan farklı kodla çıkar.
 

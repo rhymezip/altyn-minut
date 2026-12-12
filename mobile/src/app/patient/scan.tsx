@@ -42,7 +42,7 @@ export default function Scan() {
               return;
             }
             handled.current = true;
-            useApp.getState().set({ scannedMedicalId: m });
+            useApp.getState().set({ scannedMedicalId: m.summary, scannedQrPayload: m.qrPayload });
             router.replace('/patient');
           }}
         />

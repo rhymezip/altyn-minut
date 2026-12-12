@@ -5,7 +5,7 @@ import type { LatLng } from './types';
 export interface LocationResult {
   position: LatLng;
   accuracyM?: number;
-  source: 'gps' | 'last_known' | 'demo';
+  source: 'gps' | 'last_known' | 'demo' | 'unavailable'; // unavailable: position is only the demo point
 }
 
 let demoPoint: LatLng = DEMO_LOCATION;
@@ -32,7 +32,7 @@ export async function getLocation(forceDemo = false): Promise<LocationResult> {
   if (forceDemo) return { position: demoPoint, source: 'demo' };
   try {
     const perm = await Location.requestForegroundPermissionsAsync();
-    if (perm.status !== 'granted') return { position: demoPoint, source: 'demo' };
+    if (perm.status !== 'granted') return { position: demoPoint, source: 'unavailable' };
     const pos = await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), 8000);
     if (pos) {
       return {
@@ -52,5 +52,5 @@ export async function getLocation(forceDemo = false): Promise<LocationResult> {
   } catch {
     // permission or hardware error → demo fallback below
   }
-  return { position: demoPoint, source: 'demo' };
+  return { position: demoPoint, source: 'unavailable' };
 }

@@ -7,7 +7,7 @@ export default function GuideIndex() {
   const { t, lang } = useT();
   return (
     <Screen title={t('guideTitle')}>
-      <Btn label={t('guideCallNow')} variant="danger" big onPress={() => router.push('/patient')} />
+      <Btn label={t('guideCallNow')} icon="siren" variant="danger" big onPress={() => router.push('/patient')} />
       <P muted size={13}>
         {t('guideOffline')}
       </P>

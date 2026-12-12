@@ -4,6 +4,7 @@ import MapView, { Marker } from 'react-native-maps';
 import { useApp } from '../store/app';
 import { MARKER_STYLE, type MapPanelProps } from './mapTypes';
 import { YandexMap } from './YandexMap';
+import { Icon } from './Icon';
 
 /** Key from Settings, else from EXPO_PUBLIC_YANDEX_MAPS_KEY (see mobile/.env.example). */
 export function useYandexKey(): string {
@@ -59,7 +60,7 @@ function NativeMap({ points, height = 260 }: MapPanelProps) {
                   paddingHorizontal: 4,
                 }}
               >
-                <Text style={{ color: '#FFFFFF', fontSize: 16 }}>{s.glyph}</Text>
+                <Icon name={s.icon} size={18} color="#FFFFFF" strokeWidth={2.6} />
               </View>
             </Marker>
           );

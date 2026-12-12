@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
+import { EMERGENCY_PHONE } from '../../core/sms';
 import { useSendCall } from '../../components/useSendCall';
 import { Btn, Card, H, P, PriorityBadge, Screen } from '../../components/ui';
 import { getLocation, type LocationResult } from '../../core/location';
@@ -20,6 +21,7 @@ export default function FastCheck() {
   const [onset, setOnset] = useState<StrokeCheck['onset']>();
   const [loc, setLoc] = useState<LocationResult | null>(null);
   const [sending, setSending] = useState(false);
+  const [noLocation, setNoLocation] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -37,7 +39,13 @@ export default function FastCheck() {
   const send = async () => {
     if (!check || !result || sending) return;
     setSending(true);
-    const l = loc ?? (await getLocation(useApp.getState().settings.alwaysDemoLocation));
+    const l = loc?.source === 'unavailable' || !loc ? await getLocation(useApp.getState().settings.alwaysDemoLocation) : loc;
+    if (l.source === 'unavailable') {
+      // never send a made-up position; offer a phone call instead
+      setNoLocation(true);
+      setSending(false);
+      return;
+    }
     sendCall({ ...result, loc: l, stroke: check });
   };
 
@@ -54,11 +62,18 @@ export default function FastCheck() {
         </P>
       </Card>
 
+      {noLocation ? (
+        <Card tone="danger">
+          <P>{t('locationFailed')}</P>
+          <Btn label={t('call03', { n: EMERGENCY_PHONE })} icon="phone" variant="danger" onPress={() => void Linking.openURL(`tel:${EMERGENCY_PHONE}`)} />
+        </Card>
+      ) : null}
+
       {result ? (
         <Card tone={positive ? 'danger' : 'ok'}>
           <PriorityBadge priority={result.triage.priority} reasons={result.triage.reasons} />
           <P>{positive ? t('fastPositive') : t('fastNegative')}</P>
-          <Btn label={positive ? t('fastSend') : t('fastSendAnyway')} variant={positive ? 'danger' : 'outline'} big={positive} disabled={sending} onPress={() => void send()} />
+          <Btn label={positive ? t('fastSend') : t('fastSendAnyway')} icon="siren" variant={positive ? 'danger' : 'outline'} big={positive} disabled={sending} onPress={() => void send()} />
         </Card>
       ) : null}
 

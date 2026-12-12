@@ -1,3 +1,4 @@
+import type { IconName } from '../components/Icon';
 // Offline first-aid guide for bystanders. Plain, widely taught lay steps (ERC / Red Cross level).
 // Must be reviewed by the team's medical adviser before the demo; Turkmen text needs a native proofread.
 // Decision support only: every topic starts with "call the ambulance".
@@ -7,7 +8,7 @@ type Lang = 'tk' | 'ru';
 
 export interface GuideTopic {
   id: GuideTopicId;
-  icon: string;
+  icon: IconName;
   title: string;
   callIf: string[]; // when to call the ambulance immediately
   steps: string[];
@@ -17,15 +18,15 @@ export interface GuideTopic {
 
 type Text = Omit<GuideTopic, 'id' | 'icon'>;
 
-export const GUIDE_ORDER: { id: GuideTopicId; icon: string }[] = [
-  { id: 'cpr', icon: '🫀' },
-  { id: 'choking', icon: '😮‍💨' },
-  { id: 'bleeding', icon: '🩸' },
-  { id: 'stroke', icon: '🧠' },
-  { id: 'burns', icon: '🔥' },
-  { id: 'seizure', icon: '⚡' },
-  { id: 'fainting', icon: '😵' },
-  { id: 'allergy', icon: '🐝' },
+export const GUIDE_ORDER: { id: GuideTopicId; icon: IconName }[] = [
+  { id: 'cpr', icon: 'heartPulse' },
+  { id: 'choking', icon: 'wind' },
+  { id: 'bleeding', icon: 'droplet' },
+  { id: 'stroke', icon: 'brain' },
+  { id: 'burns', icon: 'burn' },
+  { id: 'seizure', icon: 'activity' },
+  { id: 'fainting', icon: 'alert' },
+  { id: 'allergy', icon: 'bug' },
 ];
 
 const tk: Record<GuideTopicId, Text> = {
@@ -227,7 +228,7 @@ const ru: Record<GuideTopicId, Text> = {
 const BY_LANG: Record<Lang, Record<GuideTopicId, Text>> = { tk, ru };
 
 export function guideTopic(lang: Lang, id: GuideTopicId): GuideTopic {
-  const icon = GUIDE_ORDER.find((g) => g.id === id)?.icon ?? '➕';
+  const icon = GUIDE_ORDER.find((g) => g.id === id)?.icon ?? 'plus';
   return { id, icon, ...BY_LANG[lang][id] };
 }
 

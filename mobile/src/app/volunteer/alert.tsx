@@ -9,6 +9,7 @@ import { formatDistance } from '../../core/geo';
 import { useT } from '../../i18n';
 import { useApp } from '../../store/app';
 import { useTheme } from '../../theme';
+import { Icon } from '../../components/Icon';
 
 /** Full-screen incoming alert. Shows only location, type and priority — no personal data. */
 export default function VolunteerAlertScreen() {
@@ -51,13 +52,14 @@ export default function VolunteerAlertScreen() {
       <View style={{ flex: 1, padding: 20, gap: 16, justifyContent: 'space-between' }}>
         <View style={{ gap: 6, alignItems: 'center', marginTop: 12 }}>
           <Text style={{ color: '#fff', fontSize: fs(16), fontWeight: '800', letterSpacing: 1 }}>{t('aTitle')}</Text>
-          <Text style={{ color: '#fff', fontSize: fs(30), fontWeight: '900', textAlign: 'center' }}>♥ {t('aArrest')}</Text>
+          <Icon name="heartPulse" size={44} color="#fff" />
+          <Text style={{ color: '#fff', fontSize: fs(30), fontWeight: '900', textAlign: 'center' }}>{t('aArrest')}</Text>
           <Text style={{ color: '#fff', fontSize: fs(44), fontWeight: '900' }}>{formatDistance(alert.distanceM)}</Text>
           <Text style={{ color: '#FECACA', fontSize: fs(14) }}>{t('aExpires', { s: secondsLeft })}</Text>
         </View>
-        <MapPanel points={[{ id: 'p', kind: 'patient', position: alert.location, label: '✚' }]} height={200} />
+        <MapPanel points={[{ id: 'p', kind: 'patient', position: alert.location, label: t('patientLabel') }]} height={200} />
         <View style={{ gap: 12 }}>
-          <Btn label={`✓ ${t('aAccept')}`} variant="success" big onPress={() => respond(true)} />
+          <Btn label={t('aAccept')} icon="check" variant="success" big onPress={() => respond(true)} />
           <Btn label={t('aDecline')} variant="ghost" color="#FFFFFF" onPress={() => respond(false)} style={{ backgroundColor: 'rgba(255,255,255,0.15)' }} />
         </View>
       </View>

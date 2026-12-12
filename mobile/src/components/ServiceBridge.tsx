@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { Vibration } from 'react-native';
 import { demoPosition, getLocation } from '../core/location';
 import type { ClientMsg, ServerMsg } from '../services/protocol';
+import { DEFAULT_PATIENT_ID, DEFAULT_PATIENT_PIN, effectiveServerUrl } from '../config';
 import { getService, type ServiceConfig } from '../services';
 import { useApp } from '../store/app';
 import { useConnection, useRuntime } from './useConnection';
@@ -136,12 +137,17 @@ export function useService() {
 
 function useServiceConfig(): ServiceConfig {
   const s = useApp((st) => st.settings);
+  return serviceConfigFrom(s);
+}
+
+export function serviceConfigFrom(s: ReturnType<typeof useApp.getState>['settings']): ServiceConfig {
   return {
-    serverUrl: s.serverUrl,
+    serverUrl: effectiveServerUrl(s),
     demoSpeed: s.demoSpeed,
-    patientActor: s.patientActor,
+    patientActor: s.patientActor || DEFAULT_PATIENT_ID,
+    patientPin: s.patientPin || (s.patientActor ? s.demoPin : DEFAULT_PATIENT_PIN) || DEFAULT_PATIENT_PIN,
     volunteerActor: s.volunteerActor,
-    demoPin: s.demoPin,
+    volunteerPin: s.volunteerPin || s.demoPin,
     lang: s.lang,
   };
 }

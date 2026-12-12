@@ -15,7 +15,7 @@ npm install
 npx expo start
 ```
 
-Scan the QR code with Expo Go (Android) or the Camera app (iPhone). Phone and laptop must be on the same Wi-Fi; if the venue Wi-Fi blocks devices from seeing each other, use `npx expo start --tunnel` or your own portable router.
+Scan the QR code with Expo Go (Android) or the Camera app (iPhone). Phone and laptop must be on the same Wi-Fi; if the venue Wi-Fi blocks devices from seeing each other, use your own portable router, or `npx expo start --tunnel`. With `--tunnel` the app cannot find the backend by itself: put `EXPO_PUBLIC_API_URL=http://<laptop-ip>:3001` in `mobile/.env` (find the IP with `ipconfig`) and restart Expo.
 
 That's it: the app runs a **built-in simulation** (dispatcher, ambulances, hospital, extra volunteers), so one phone is enough for the full demo.
 
@@ -23,9 +23,9 @@ That's it: the app runs a **built-in simulation** (dispatcher, ambulances, hospi
 
 | Mode | When | Settings → Server address |
 |---|---|---|
-| **On the phone** (default) | One phone, no server, works without internet | empty |
-| **Team backend** (real system) | Phones + dispatcher/crew/hospital screens on stage | `http://<laptop-ip>:3001` |
-| **Mock server** | Several phones, no backend running | `ws://<laptop-ip>:8787` (`npm run mock-server`) |
+| **Team backend** (default) | Phones + dispatcher/crew/hospital screens on stage | automatic with `npx expo start` (the laptop running Expo, port 3001); or `EXPO_PUBLIC_API_URL` |
+| **On the phone** | One phone, no server, works without internet | `local` in developer options (or a release build without `EXPO_PUBLIC_API_URL`) |
+| **Mock server** | Several phones, no backend running | `ws://<laptop-ip>:8787` in developer options (`npm run mock-server`) |
 
 ## Connect to the team backend (`../backend`)
 
@@ -39,10 +39,29 @@ That's it: the app runs a **built-in simulation** (dispatcher, ambulances, hospi
    ```
    On Windows PowerShell: `$env:HOST="0.0.0.0"; npm start`. You can also put `HOST=0.0.0.0` in `backend/.env`.
 2. **Find the laptop's Wi-Fi IP:** `ipconfig` (Windows) or `ipconfig getifaddr en0` (Mac), e.g. `192.168.0.10`. Allow Node through the firewall when Windows asks.
-3. **On each phone:** Settings (⚙ on the home screen) → *Serwer birikmesi* → `http://192.168.0.10:3001` → **Birikmäni barla** (should say "Backend işleýär ✓").
-4. **Pick a demo account per phone** (same screen). Defaults: caller `patient-1`, volunteer `volunteer-1`, PIN `2026`.
-   For the stage demo use `volunteer-1` (CPR) and `volunteer-2` (AED runner) on two volunteer phones.
-5. Keep **"use demo location"** on: calls are then placed at the backend's stage point, where its demo volunteers are (420–700 m away). With real GPS far from that point, no volunteer is within 800 m and none is invited.
+3. **Start the app on the same laptop:** `npx expo start` and scan the QR code. **Nothing to configure:** in
+   development the app connects to the backend on the laptop that serves it (`http://<that laptop>:3001`).
+   If the backend runs on another computer, or for release builds, set the address in `mobile/.env` and restart `npx expo start -c`:
+   ```
+   EXPO_PUBLIC_API_URL=http://192.168.0.10:3001
+   ```
+   The connection line disappears when everything is fine. If the backend cannot be reached, a yellow banner says
+   "Serwer elýeterli däl (…)": check that the backend runs with `HOST=0.0.0.0` and that the firewall allows port 3001.
+4. **Accounts** (Settings → *Hasap*):
+   - Caller: each phone uses `EXPO_PUBLIC_DEFAULT_PATIENT_ID` (default `patient-1`) until someone signs in with their own account.
+     Calling for help never requires signing in first.
+   - Volunteer: alerts only reach a signed-in volunteer account. Volunteers sign in while registering
+     (stage demo: `volunteer-1` = CPR, `volunteer-2` = AED runner, PIN `2026`).
+5. **Stage demo location:** Settings → tap *Wersiýa* (version) 5 times → developer options → turn on
+   "use demo location". Calls are then placed at the backend's stage point, where its demo volunteers are (420–700 m away).
+   With real GPS far from that point no volunteer is within 800 m, so none is invited.
+
+**Developer options** (hidden; tap the version 5 times in Settings): server override (`local` = on-phone simulation,
+`ws://…` = mock server), connection test, simulation speed, offline test switch, demo location, Yandex key,
+volunteer test alert, Medical ID sample data. Normal users never see these.
+
+**No made-up locations:** if GPS is off or denied, the app does not send a call with a guessed position;
+it offers "try again" and a direct call to 03 instead.
 
 Testing the web version (`npx expo start --web`) against the backend also needs the browser origin allowed:
 `CORS_ORIGIN=http://localhost:8081 npm start` in `backend/`. Phones (Expo Go) send no browser origin, so they need nothing extra.
@@ -67,7 +86,7 @@ While the backend is unreachable the app counts as offline, so calls go to the S
 
 1. Get a free key at developer.tech.yandex.ru → **JavaScript API and HTTP Geocoder**.
 2. Either copy `.env.example` to `.env` and set `EXPO_PUBLIC_YANDEX_MAPS_KEY=...`, then restart `npx expo start`,
-   or paste the key in the app: **Settings → Yandex Maps API key**.
+   or paste the key in the app's developer options (Settings → tap the version 5 times → Yandex Maps API key).
 3. If you restrict the key by HTTP Referer, allow `https://altynminut.app/`.
 
 Keep the key out of git and out of chat: `.env` is git-ignored. Note that any key bundled into an app can be read from it, so restrict it by referrer and set a daily limit in the Yandex console.
@@ -77,7 +96,7 @@ the app falls back to the built-in map automatically. The web preview shows a sc
 
 ## Demo script (patient + volunteer)
 
-1. **Volunteer phone:** "Men meýletinçi" → Register (demo verification is on) → availability on.
+1. **Volunteer phone:** "Men meýletinçi" → Register (with the backend: sign in as `volunteer-1`, PIN `2026`) → availability on.
 2. **Patient phone:** "Maňa kömek gerek" → **SOS** → Ýürek → huşy ýok (No) → Dem almaýar. The call is sent automatically.
 3. Volunteer phone rings full-screen ("Ýürek durmagy çaklanýar — 420 m") → **Barýaryn**. It gets the **CPR** role;
    a simulated second volunteer becomes the **AED runner** and fetches the defibrillator.
@@ -86,7 +105,7 @@ the app falls back to the built-in map automatically. The web preview shows a sc
 5. Volunteer arrives (walks automatically in demo, or taps "Ýetip geldim") → CPR metronome → ambulance arrives →
    volunteer is released → **debrief** (thanks, wellbeing check, support contact).
 6. Patient: brigade on scene → hospital ("Kardiologiýa merkezi") → closed, **location sharing stopped**.
-7. **Offline:** Settings → "Internetsiz tertibi synagdan geçir" → new SOS → coded **SMS fallback** screen.
+7. **Offline:** developer options → "Internetsiz tertibi synagdan geçir" → new SOS → coded **SMS fallback** screen.
    Switch it back off → the saved call is sent automatically with an "SMS" channel.
 
 One-phone variant: Volunteer → "Demo: synag duýduryşy" triggers a test alert ~420 m away.
@@ -150,6 +169,17 @@ npm test            # triage, simulation and backend-mapping tests (node:test vi
 - Volunteer → server: `volunteer.register` (profile, position, available), `volunteer.respond`, `volunteer.aed_picked`, `volunteer.arrived`
 - Server → patient: `call.updated` (a `PatientCallView` — no crew/volunteer identities)
 - Server → volunteer: `volunteer.alert` (location, category, priority only), `volunteer.mission`, `volunteer.released`
+
+## Release build (APK / iOS)
+
+```bash
+npm install -g eas-cli && eas login
+eas build -p android --profile preview   # installable APK
+```
+
+Set `EXPO_PUBLIC_API_URL` (and the other `EXPO_PUBLIC_*` values) in the EAS project's environment variables or in `.env` before building.
+Use an **HTTPS** backend address for release builds: Android release builds block plain `http://` by default
+(Expo Go allows it, which is why `http://<laptop-ip>:3001` works during development).
 
 ## Known limits (say them honestly on stage)
 

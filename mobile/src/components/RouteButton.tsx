@@ -11,5 +11,5 @@ export function RouteButton({ from, to, mode = 'walk' }: { from: LatLng; to: Lat
     const { app, web } = yandexRouteUrls(from, to, mode);
     Linking.openURL(app).catch(() => Linking.openURL(web).catch(() => {}));
   };
-  return <Btn label={t('route')} variant="outline" onPress={open} />;
+  return <Btn label={t('route')} icon="navigation" variant="outline" onPress={open} />;
 }

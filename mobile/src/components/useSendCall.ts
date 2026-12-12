@@ -25,13 +25,14 @@ export function useSendCall() {
         medicalId: s.scannedMedicalId ?? (s.consentMedical ? s.medicalId : undefined),
         familyConsent: s.consentFamily,
         channel: s.scannedMedicalId ? 'qr' : 'app',
+        qrPayload: s.scannedMedicalId ? s.scannedQrPayload : undefined,
         stroke: input.stroke,
       };
       if (offline) {
         s.set({ outbox: [...s.outbox, call], activeCall: undefined, callView: undefined });
         router.replace({ pathname: '/patient/offline', params: { id: call.id } });
       } else {
-        s.set({ activeCall: call, callView: undefined, scannedMedicalId: undefined });
+        s.set({ activeCall: call, callView: undefined, scannedMedicalId: undefined, scannedQrPayload: undefined });
         service.send({ type: 'call.create', call });
         router.replace('/patient/tracking');
       }

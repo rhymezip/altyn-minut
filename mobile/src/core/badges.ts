@@ -1,13 +1,14 @@
+import type { IconName } from '../components/Icon';
 import type { VolunteerProfile } from './types';
 
 export type BadgeId = 'certified' | 'first_response' | 'golden_minute' | 'trained' | 'five_responses';
 
-export const BADGE_ICON: Record<BadgeId, string> = {
-  certified: '🎓',
-  first_response: '🤝',
-  golden_minute: '🏅',
-  trained: '💪',
-  five_responses: '⭐',
+export const BADGE_ICON: Record<BadgeId, IconName> = {
+  certified: 'graduation',
+  first_response: 'handshake',
+  golden_minute: 'medal',
+  trained: 'dumbbell',
+  five_responses: 'star',
 };
 
 /** Badges keep student volunteers motivated and their CPR skills fresh. */

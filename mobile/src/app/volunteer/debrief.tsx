@@ -6,6 +6,7 @@ import { Btn, Card, H, P, Screen } from '../../components/ui';
 import { useT } from '../../i18n';
 import { useApp } from '../../store/app';
 import { useTheme } from '../../theme';
+import { Icon } from '../../components/Icon';
 
 /** After-call debrief: thanks, honest outcome note, wellbeing check, support contact. */
 export default function Debrief() {
@@ -21,7 +22,9 @@ export default function Debrief() {
   return (
     <Screen title={t('dTitle')} showBack={false}>
       <View style={{ alignItems: 'center', paddingVertical: 12 }}>
-        <Text style={{ fontSize: fs(56) }}>💚</Text>
+        <View style={{ width: 88, height: 88, borderRadius: 44, backgroundColor: c.okSoft, alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+          <Icon name="support" size={44} color={c.ok} />
+        </View>
         <Text style={{ fontSize: fs(26), fontWeight: '900', color: c.ink }}>{t('dTitle')}</Text>
       </View>
       {reasonKey ? (

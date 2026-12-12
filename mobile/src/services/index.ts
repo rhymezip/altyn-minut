@@ -165,8 +165,9 @@ export interface ServiceConfig {
   serverUrl: string;
   demoSpeed: number;
   patientActor: string;
+  patientPin: string;
   volunteerActor: string;
-  demoPin: string;
+  volunteerPin: string;
   lang: 'tk' | 'ru';
 }
 
@@ -191,7 +192,7 @@ export function getService(cfg: ServiceConfig): EmergencyService {
       ? `local:${cfg.demoSpeed}`
       : mode === 'ws'
         ? `ws:${url}`
-        : `api:${normalizeBaseUrl(url)}|${cfg.patientActor}|${cfg.volunteerActor}|${cfg.demoPin}|${cfg.lang}`;
+        : `api:${normalizeBaseUrl(url)}|${cfg.patientActor}|${cfg.patientPin}|${cfg.volunteerActor}|${cfg.volunteerPin}|${cfg.lang}`;
   if (!instance || key !== instanceKey) {
     instance?.close();
     resetDemoLocation();
@@ -202,9 +203,10 @@ export function getService(cfg: ServiceConfig): EmergencyService {
       instance = new ApiService(
         {
           baseUrl: normalizeBaseUrl(baseUrl),
-          patientActor: cfg.patientActor.trim() || 'patient-1',
-          volunteerActor: cfg.volunteerActor.trim() || 'volunteer-1',
-          pin: cfg.demoPin.trim() || '2026',
+          patientActor: cfg.patientActor.trim(),
+          patientPin: cfg.patientPin.trim(),
+          volunteerActor: cfg.volunteerActor.trim(),
+          volunteerPin: cfg.volunteerPin.trim(),
           lang: cfg.lang,
         },
         setDemoLocation, // the backend's stage point, so demo calls land next to the demo volunteers

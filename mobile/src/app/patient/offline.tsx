@@ -43,12 +43,12 @@ export default function Offline() {
     <Screen title={t('offlineTitle')}>
       <PriorityBadge priority={call.triage.priority} reasons={call.triage.reasons} />
       <Card tone="warn">
-        <H size={18}>📵 {t('offlineTitle')}</H>
+        <H size={18} icon="wifiOff" iconColor={c.warn}>{t('offlineTitle')}</H>
         <P>{t('offlineBody')}</P>
       </Card>
 
       {smsAvailable !== false && Platform.OS !== 'web' ? (
-        <Btn label={`✉ ${t('sendSms')}`} variant="danger" big onPress={() => void SMS.sendSMSAsync([EMERGENCY_SMS_NUMBER], text).catch(() => {})} />
+        <Btn label={t('sendSms')} icon="mail" variant="danger" big onPress={() => void SMS.sendSMSAsync([EMERGENCY_SMS_NUMBER], text).catch(() => {})} />
       ) : (
         <P>{t('smsUnavailable')}</P>
       )}
@@ -61,7 +61,7 @@ export default function Offline() {
         {t('smsNote')}
       </P>
 
-      {call.triage.suspectedArrest ? <Btn label={`♥ ${t('startCpr')}`} variant="danger" onPress={() => router.push('/patient/cpr')} /> : null}
+      {call.triage.suspectedArrest ? <Btn label={t('startCpr')} icon="heartPulse" variant="danger" onPress={() => router.push('/patient/cpr')} /> : null}
       <FirstAidCards category={call.answers.category} suspectedArrest={call.triage.suspectedArrest} />
     </Screen>
   );

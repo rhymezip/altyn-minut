@@ -3,11 +3,12 @@
 // so screens work the same in local simulation and against the real server.
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { LatLng, NewCall } from '../core/types';
+import type { AedPoint, LatLng, NewCall } from '../core/types';
 import {
   arrivalStatus,
   patientView,
   presetFor,
+  toAed,
   toCaseBody,
   volunteerUpdate,
   type BackendCase,
@@ -19,9 +20,10 @@ import type { ClientMsg, ServerMsg } from './protocol';
 
 export interface ApiConfig {
   baseUrl: string; // http(s)://host:3001
-  patientActor: string; // demo actor ids, PIN-protected (see backend fixtures)
-  volunteerActor: string;
-  pin: string;
+  patientActor: string; // backend account ids, PIN-protected
+  patientPin: string;
+  volunteerActor: string; // '' = no volunteer account signed in on this device
+  volunteerPin: string;
   lang: 'tk' | 'ru';
 }
 
@@ -53,6 +55,7 @@ class ActorLink {
   constructor(
     private cfg: ApiConfig,
     readonly actorId: string,
+    private pin: string,
     private onCases: (cases: BackendCase[]) => void,
     private onStatus: () => void,
   ) {}
@@ -60,7 +63,7 @@ class ActorLink {
   private async login(): Promise<string> {
     this.loggingIn ??= (async () => {
       try {
-        const res = await rawFetch(this.cfg.baseUrl, 'POST', '/api/demo/session', { actorId: this.actorId, pin: this.cfg.pin, lang: this.cfg.lang });
+        const res = await rawFetch(this.cfg.baseUrl, 'POST', '/api/demo/session', { actorId: this.actorId, pin: this.pin, lang: this.cfg.lang });
         const token = (res as { token: string }).token;
         this.token = token;
         return token;
@@ -187,6 +190,28 @@ async function rawFetch(base: string, method: string, path: string, body?: unkno
   return data;
 }
 
+/** Check an account and PIN; resolves with the account's role. */
+export async function signIn(baseUrl: string, actorId: string, pin: string): Promise<{ ok: true; role: string } | { ok: false; error: string; status: number }> {
+  try {
+    const res = (await rawFetch(normalizeBaseUrl(baseUrl), 'POST', '/api/demo/session', { actorId: actorId.trim(), pin: pin.trim() })) as {
+      actor?: { role?: string };
+    };
+    return { ok: true, role: res?.actor?.role ?? '' };
+  } catch (e) {
+    return { ok: false, error: e instanceof Error ? e.message : String(e), status: e instanceof ApiError ? e.status : 0 };
+  }
+}
+
+/** AED registry from the backend (open to volunteer accounts). Empty when the account cannot see it. */
+export async function fetchRosterAeds(baseUrl: string, actorId: string, pin: string, lang: 'tk' | 'ru'): Promise<AedPoint[]> {
+  const base = normalizeBaseUrl(baseUrl);
+  const session = (await rawFetch(base, 'POST', '/api/demo/session', { actorId, pin, lang })) as { token: string };
+  const roster = (await rawFetch(base, 'GET', '/api/roster', undefined, { Authorization: `Bearer ${session.token}` })) as {
+    aeds?: Parameters<typeof toAed>[0][];
+  };
+  return (roster.aeds ?? []).filter((a) => a?.location).map(toAed);
+}
+
 /** Quick reachability test for the settings screen. */
 export async function checkBackend(baseUrl: string): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
@@ -227,6 +252,7 @@ export class ApiService implements EmergencyService {
   private released = new Set<string>();
   private stage?: LatLng;
   private current: ConnectionStatus = 'connecting';
+  private lastPositionSent: Record<string, number> = {};
 
   constructor(
     private cfg: ApiConfig,
@@ -302,7 +328,7 @@ export class ApiService implements EmergencyService {
   // ---- patient --------------------------------------------------------------------------------------
 
   private patientLink() {
-    this.patient ??= new ActorLink(this.cfg, this.cfg.patientActor, (cases) => this.onPatientCases(cases), () => this.recompute());
+    this.patient ??= new ActorLink(this.cfg, this.cfg.patientActor, this.cfg.patientPin, (cases) => this.onPatientCases(cases), () => this.recompute());
     this.patient.startLive();
     return this.patient;
   }
@@ -398,7 +424,7 @@ export class ApiService implements EmergencyService {
   // ---- volunteer ------------------------------------------------------------------------------------
 
   private volunteerLink() {
-    this.volunteer ??= new ActorLink(this.cfg, this.cfg.volunteerActor, (cases) => this.onVolunteerCases(cases), () => this.recompute());
+    this.volunteer ??= new ActorLink(this.cfg, this.cfg.volunteerActor, this.cfg.volunteerPin, (cases) => this.onVolunteerCases(cases), () => this.recompute());
     this.volunteer.startLive();
     return this.volunteer;
   }
@@ -461,7 +487,7 @@ export class ApiService implements EmergencyService {
   private async triggerDemoCall() {
     try {
       const actor = this.cfg.patientActor === 'patient-2' ? 'patient-1' : 'patient-2';
-      this.trigger ??= new ActorLink(this.cfg, actor, () => {}, () => {});
+      this.trigger ??= new ActorLink(this.cfg, actor, this.cfg.patientPin, () => {}, () => {});
       const scenario = (await rawFetch(this.cfg.baseUrl, 'GET', '/api/demo/scenario')) as {
         stageLocation: LatLng;
         triageAnswers: Record<string, string>;
@@ -502,7 +528,7 @@ export class ApiService implements EmergencyService {
         break; // reported by the CPR volunteer, not the caller
       case 'volunteer.register':
         this.device = msg.position;
-        this.volunteerLink();
+        if (this.cfg.volunteerActor) this.volunteerLink(); // only a signed-in volunteer account gets alerts
         break;
       case 'volunteer.respond':
         void this.respond(msg.callId, msg.accept);
@@ -525,6 +551,15 @@ export class ApiService implements EmergencyService {
       case 'volunteer.debrief':
         void this.volunteerCommand(msg.callId, 'debrief', { wellbeing: msg.wellbeing });
         break;
+      case 'volunteer.position': {
+        this.device = msg.position;
+        // the backend shows the responder to the dispatcher and the caller; at most every 5 s per mission
+        const now = Date.now();
+        if (!this.missionJson[msg.callId] || now - (this.lastPositionSent[msg.callId] ?? 0) < 5000) break;
+        this.lastPositionSent[msg.callId] = now;
+        void this.volunteerCommand(msg.callId, 'location', { lat: msg.position.lat, lng: msg.position.lng });
+        break;
+      }
       case 'demo.trigger_alert':
         void this.triggerDemoCall();
         break;

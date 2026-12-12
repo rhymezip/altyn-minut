@@ -63,6 +63,7 @@ export interface NewCall {
   triage: TriageResult;
   cannotSpeak: boolean;
   medicalId?: MedicalIdSummary; // only when the caller consented
+  qrPayload?: string; // AM1 payload when the medical ID came from a scanned sticker
   familyConsent: boolean;
   channel: CallChannel;
   stroke?: StrokeCheck; // set when the call came from the FAST stroke check

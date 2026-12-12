@@ -6,6 +6,7 @@ import { Btn, Card, H, P, Screen } from '../components/ui';
 import { useT } from '../i18n';
 import { useApp } from '../store/app';
 import { useTheme } from '../theme';
+import { Icon } from '../components/Icon';
 
 const PAGES = 3;
 
@@ -64,9 +65,21 @@ export default function Welcome() {
       {page === 1 ? (
         <>
           <H size={24}>{t('ob2Title')}</H>
-          {(['ob2a', 'ob2b', 'ob2c', 'ob2d'] as const).map((k) => (
-            <Card key={k}>
-              <P size={17}>{t(k)}</P>
+          {(
+            [
+              ['ob2a', 'siren', c.danger],
+              ['ob2b', 'heart', c.brand],
+              ['ob2c', 'wifiOff', c.warn],
+              ['ob2d', 'book', c.brand],
+            ] as const
+          ).map(([k, icon, color]) => (
+            <Card key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+              <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name={icon} size={24} color={color} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <P size={17}>{t(k)}</P>
+              </View>
             </Card>
           ))}
         </>
@@ -74,10 +87,12 @@ export default function Welcome() {
 
       {page === 2 ? (
         <>
-          <Text style={{ fontSize: fs(64), textAlign: 'center', marginTop: 16 }}>📍</Text>
+          <View style={{ alignSelf: 'center', width: 112, height: 112, borderRadius: 56, backgroundColor: c.brandSoft, alignItems: 'center', justifyContent: 'center', marginTop: 16 }}>
+            <Icon name="pin" size={56} color={c.brand} />
+          </View>
           <H size={24}>{t('ob3Title')}</H>
           <P>{t('ob3Body')}</P>
-          <Btn label={granted ? t('ob3Granted') : t('ob3Allow')} variant={granted ? 'success' : 'outline'} disabled={granted} onPress={() => void askLocation()} />
+          <Btn label={granted ? t('ob3Granted') : t('ob3Allow')} icon={granted ? 'check' : 'pin'} variant={granted ? 'success' : 'outline'} disabled={granted} onPress={() => void askLocation()} />
         </>
       ) : null}
 

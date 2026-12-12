@@ -24,6 +24,7 @@ export type ClientMsg =
   | { type: 'volunteer.aed_picked'; callId: string; volunteerId: string }
   | { type: 'volunteer.arrived'; callId: string; volunteerId: string }
   | { type: 'volunteer.debrief'; callId: string; wellbeing: 'ok' | 'need_support' } // after the call closed
+  | { type: 'volunteer.position'; callId: string; position: LatLng } // live GPS while on a mission (backend only)
   | { type: 'demo.trigger_alert'; volunteerId: string } // demo only: synthetic arrest call ~420 m away
   | { type: 'demo.set_speed'; speed: number };
 

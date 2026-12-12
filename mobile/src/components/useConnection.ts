@@ -24,7 +24,15 @@ export function useConnection() {
   const net = useNetworkState();
   const simulateOffline = useApp((s) => s.settings.simulateOffline);
   const status = useRuntime((s) => s.conn);
-  const offline =
-    simulateOffline || net.isConnected === false || status === 'disconnected';
-  return { offline, status };
+  const noNetwork = net.isConnected === false;
+  const offline = simulateOffline || noNetwork || status === 'disconnected';
+  /** Why we are offline: the demo switch, the phone has no network, or the backend cannot be reached. */
+  const reason: 'simulated' | 'network' | 'server' | undefined = !offline
+    ? undefined
+    : simulateOffline
+      ? 'simulated'
+      : noNetwork
+        ? 'network'
+        : 'server';
+  return { offline, status, reason };
 }

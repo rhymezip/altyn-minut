@@ -6,11 +6,14 @@ import { RouteButton } from '../../components/RouteButton';
 import type { MapPoint } from '../../components/mapTypes';
 import { useService } from '../../components/ServiceBridge';
 import { Btn, Card, H, P, Screen } from '../../components/ui';
+import { useTheme } from '../../theme';
 import { useT } from '../../i18n';
 import { useApp } from '../../store/app';
+import { useMissionGps } from '../../components/useMissionGps';
 
 export default function Mission() {
   const { t } = useT();
+  const { c } = useTheme();
   const service = useService();
   const mission = useApp((s) => s.mission);
   const volunteer = useApp((s) => s.volunteer);
@@ -18,6 +21,7 @@ export default function Mission() {
   useEffect(() => {
     if (!mission && !useApp.getState().lastMission) router.replace('/volunteer');
   }, [mission]);
+  useMissionGps(mission?.callId, !!mission && mission.phase !== 'on_scene');
 
   if (!mission || !volunteer) return null;
   const m = mission;
@@ -26,17 +30,17 @@ export default function Mission() {
 
   const points: MapPoint[] = [
     { id: 'me', kind: 'me', position: m.position, label: t('you') },
-    { id: 'p', kind: 'patient', position: m.patientLocation, label: '✚' },
+    { id: 'p', kind: 'patient', position: m.patientLocation, label: t('patientLabel') },
   ];
   if (m.aed && m.phase === 'to_aed') points.push({ id: 'aed', kind: 'aed', position: m.aed.position, label: t('aed') });
 
   return (
     <Screen title={runner ? t('mRoleAed') : t('mRoleCpr')} showBack={false}>
       <Card tone={m.phase === 'on_scene' ? 'ok' : 'brand'}>
-        <H size={18}>
-          {m.phase === 'to_aed' ? `⚡ ${t('mGoToAed', { min })}` : m.phase === 'to_patient' ? `♥ ${t('mGoToPatient', { min })}` : `✓ ${t('mOnScene')}`}
+        <H size={18} icon={m.phase === 'to_aed' ? 'aed' : m.phase === 'to_patient' ? 'heart' : 'checkCircle'} iconColor={m.phase === 'on_scene' ? c.ok : undefined}>
+          {m.phase === 'to_aed' ? t('mGoToAed', { min }) : m.phase === 'to_patient' ? t('mGoToPatient', { min }) : t('mOnScene')}
         </H>
-        {m.brigadeEtaMin !== undefined ? <P muted>🚑 {t('mBrigadeEta', { min: Math.max(1, Math.round(m.brigadeEtaMin)) })} ({t('estimate')})</P> : null}
+        {m.brigadeEtaMin !== undefined ? <P muted icon="ambulance">{t('mBrigadeEta', { min: Math.max(1, Math.round(m.brigadeEtaMin)) })} ({t('estimate')})</P> : null}
         {m.otherVolunteers > 0 ? <P muted>{t('mOthers', { n: m.otherVolunteers })}</P> : null}
       </Card>
 
@@ -45,7 +49,7 @@ export default function Mission() {
 
       {runner && m.aed ? (
         <Card>
-          <P>⚡ {m.aed.name}</P>
+          <P icon="aed" iconColor={c.ok}>{m.aed.name}</P>
           <P muted size={13}>
             {m.aed.access === '24h' ? t('mAedAccess24') : t('mAedAccessHours', { from: m.aed.openFrom ?? '', to: m.aed.openTo ?? '' })}
           </P>

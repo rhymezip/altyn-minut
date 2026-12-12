@@ -26,25 +26,25 @@ export default function GuideTopicScreen() {
   );
 
   return (
-    <Screen title={`${g.icon} ${g.title}`}>
+    <Screen title={g.title}>
       <Card tone="danger">
         <H size={16}>{t('guideCallIf')}</H>
         {g.callIf.map((s, i) => line(s, i, false))}
-        <Btn label={t('guideCallNow')} variant="danger" onPress={() => router.push('/patient')} />
+        <Btn label={t('guideCallNow')} icon="siren" variant="danger" onPress={() => router.push('/patient')} />
         {Platform.OS !== 'web' ? (
-          <Btn label={t('guidePhone', { n: EMERGENCY_PHONE })} variant="outline" onPress={() => void Linking.openURL(`tel:${EMERGENCY_PHONE}`).catch(() => {})} />
+          <Btn label={t('guidePhone', { n: EMERGENCY_PHONE })} icon="phone" variant="outline" onPress={() => void Linking.openURL(`tel:${EMERGENCY_PHONE}`).catch(() => {})} />
         ) : null}
       </Card>
 
-      {topic === 'cpr' ? <Btn label={t('guideOpenCpr')} variant="danger" big onPress={() => router.push('/patient/cpr')} /> : null}
-      {topic === 'stroke' ? <Btn label={t('guideOpenFast')} big onPress={() => router.push('/guide/fast')} /> : null}
+      {topic === 'cpr' ? <Btn label={t('guideOpenCpr')} icon="heartPulse" variant="danger" big onPress={() => router.push('/patient/cpr')} /> : null}
+      {topic === 'stroke' ? <Btn label={t('guideOpenFast')} icon="brain" big onPress={() => router.push('/guide/fast')} /> : null}
 
       <Card tone="ok">
-        <Text style={{ fontWeight: '800', fontSize: fs(16), color: c.ok }}>✓ {t('whatToDo')}</Text>
+        <H size={16} icon="checkCircle" color={c.ok}>{t('whatToDo')}</H>
         {g.steps.map((s, i) => line(s, i, true))}
       </Card>
       <Card tone="danger">
-        <Text style={{ fontWeight: '800', fontSize: fs(16), color: c.danger }}>✕ {t('whatNotToDo')}</Text>
+        <H size={16} icon="xCircle" color={c.danger}>{t('whatNotToDo')}</H>
         {g.dont.map((s, i) => line(s, i, false))}
       </Card>
       {g.note ? (

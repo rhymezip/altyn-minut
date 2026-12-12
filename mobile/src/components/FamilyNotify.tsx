@@ -27,7 +27,7 @@ export function FamilyNotify({ contactLabel, phone, patientName, hospitalName }:
 
   return (
     <Card>
-      <H size={16}>{t('famTitle')}</H>
+      <H size={16} icon="family">{t('famTitle')}</H>
       <P muted size={13}>
         {t('famBody', { contact: contactLabel ? `${contactLabel} (${phone})` : phone })}
       </P>
@@ -41,6 +41,7 @@ export function FamilyNotify({ contactLabel, phone, patientName, hospitalName }:
       ) : (
         <Btn
           label={sent ? t('famSent') : t('famSend')}
+          icon={sent ? 'check' : 'mail'}
           variant="outline"
           onPress={() =>
             SMS.sendSMSAsync([phone], text)

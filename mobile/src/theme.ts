@@ -2,21 +2,32 @@ import { useApp } from './store/app';
 import type { Priority } from './core/types';
 
 const base = {
-  bg: '#F8FAFC',
+  bg: '#F2F5F9',
   card: '#FFFFFF',
-  ink: '#0F172A',
-  muted: '#475569',
-  line: '#E2E8F0',
+  ink: '#0B1324',
+  muted: '#5B6678',
+  line: '#E3E8EF',
   brand: '#0F766E',
-  brandSoft: '#CCFBF1',
+  brandSoft: '#D5F5EE',
   danger: '#DC2626',
-  dangerSoft: '#FEE2E2',
+  dangerSoft: '#FDE4E6',
   warn: '#B45309',
   warnSoft: '#FEF3C7',
   ok: '#15803D',
   okSoft: '#DCFCE7',
   onDanger: '#FFFFFF',
   onBrand: '#FFFFFF',
+  // gradients (start → end) and accent tints for tiles
+  // every stop keeps white text at >= 4.5:1 (WCAG AA for normal text)
+  brandGrad: ['#0F766E', '#0B4F4A'] as [string, string],
+  dangerGrad: ['#DC2626', '#991B1B'] as [string, string],
+  okGrad: ['#15803D', '#14532D'] as [string, string],
+  blue: '#2563EB',
+  blueSoft: '#E0EAFF',
+  violet: '#7C3AED',
+  violetSoft: '#EEE7FF',
+  amber: '#D97706',
+  amberSoft: '#FFF1D6',
 };
 
 const contrast: typeof base = {
@@ -35,6 +46,15 @@ const contrast: typeof base = {
   okSoft: '#E7FBEA',
   onDanger: '#FFFFFF',
   onBrand: '#FFFFFF',
+  brandGrad: ['#0B4F49', '#0B4F49'],
+  dangerGrad: ['#B91C1C', '#B91C1C'],
+  okGrad: ['#14532D', '#14532D'],
+  blue: '#1E3A8A',
+  blueSoft: '#EEF3FF',
+  violet: '#4C1D95',
+  violetSoft: '#F3EEFF',
+  amber: '#7C2D12',
+  amberSoft: '#FFF7D6',
 };
 
 export type Colors = typeof base;

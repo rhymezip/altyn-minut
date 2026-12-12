@@ -42,10 +42,10 @@ const STATIC_TYPES: Record<string, string> = {
   '.json': 'application/json; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon',
   '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8', '.webmanifest': 'application/manifest+json',
 };
-// Map tiles are the only outside resource; everything else (Leaflet included) ships with the panel.
+// Map tiles (OpenStreetMap, Esri fallback) are the only outside resource; everything else (Leaflet included) ships with the panel.
 const PANEL_CSP = [
   "default-src 'self'", "script-src 'self'", "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: https://*.tile.openstreetmap.org", "connect-src 'self' ws: wss:", "frame-ancestors 'none'",
+  "img-src 'self' data: https://tile.openstreetmap.org https://*.tile.openstreetmap.org https://server.arcgisonline.com", "connect-src 'self' ws: wss:", "frame-ancestors 'none'",
   "base-uri 'none'", "form-action 'none'",
 ].join('; ');
 
@@ -386,7 +386,8 @@ async function serveStatic(root: string, pathname: string, response: ServerRespo
   const headers: Record<string, string> = { 'Content-Type': type, 'Cache-Control': 'no-cache' };
   if (type.startsWith('text/html')) {
     headers['Content-Security-Policy'] = PANEL_CSP;
-    headers['Referrer-Policy'] = 'no-referrer';
+    // Tile servers (OpenStreetMap policy) require a Referer; the default policy sends only the origin cross-site.
+    headers['Referrer-Policy'] = 'strict-origin-when-cross-origin';
   }
   response.writeHead(200, headers);
   response.end(await readFile(file));

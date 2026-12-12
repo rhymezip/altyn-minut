@@ -3,6 +3,18 @@ import { h } from './dom.js';
 
 const DEFAULT = { center: [37.9425, 58.3875], zoom: 13 };
 let tilesReachable = null;
+const TILE_PROVIDERS = [
+  // OpenStreetMap needs a Referer header (the panel sends its origin; without one OSM answers 200 with an
+  // "Access blocked" picture). Esri is the fallback when OSM tiles fail to load.
+  {
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    options: { maxZoom: 19, attribution: '© OpenStreetMap contributors' },
+  },
+  {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
+    options: { maxZoom: 19, attribution: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors' },
+  },
+];
 
 function icon(className, text = '', size = 26, rotate) {
   const inner = h(`div.mk.${className.split(' ').join('.')}`, text);
@@ -37,26 +49,34 @@ export function createMap(container, { center, zoom, bounds } = {}) {
   observer.observe(container);
   map.on('unload', () => observer.disconnect());
 
-  const tiles = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    maxZoom: 18, attribution: '© OpenStreetMap', crossOrigin: false,
-  });
-  // Offline only when nothing loads at all: a few failed tiles on a slow network keep the real map.
-  let errors = 0;
-  let loads = 0;
-  tiles.on('tileerror', () => {
-    errors += 1;
-    if (errors >= 6 && loads === 0) {
+  // Basemap chain: OpenStreetMap → Esri → offline grid.
+  // A provider counts as down when nothing has loaded and several tiles failed; markers and routes never depend on it.
+  let provider = tilesReachable === false ? TILE_PROVIDERS.length : 0;
+  let tiles = null;
+  const useProvider = index => {
+    if (tiles) map.removeLayer(tiles);
+    tiles = null;
+    if (index >= TILE_PROVIDERS.length) {
       tilesReachable = false;
       container.classList.add('offline-tiles');
-      map.removeLayer(tiles);
+      return;
     }
-  });
-  tiles.on('tileload', () => {
-    loads += 1;
-    tilesReachable = true;
-  });
-  if (tilesReachable === false) container.classList.add('offline-tiles');
-  else tiles.addTo(map);
+    const { url, options } = TILE_PROVIDERS[index];
+    const layer = L.tileLayer(url, options);
+    let errors = 0;
+    let loads = 0;
+    layer.on('tileerror', () => {
+      errors += 1;
+      if (errors >= 6 && loads === 0 && tiles === layer) useProvider(++provider);
+    });
+    layer.on('tileload', () => {
+      loads += 1;
+      tilesReachable = true;
+    });
+    tiles = layer.addTo(map);
+    tiles.bringToBack();
+  };
+  useProvider(provider);
 
   const groups = {};
   const group = name => (groups[name] ??= L.layerGroup().addTo(map));

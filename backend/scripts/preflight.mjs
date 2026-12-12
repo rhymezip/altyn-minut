@@ -125,8 +125,8 @@ if (tokens['superadmin-1']) {
 
 section('7. Internet (karta plitalary)');
 try {
-  const tile = await fetch('https://tile.openstreetmap.org/12/2821/1617.png', { method: 'HEAD', signal: AbortSignal.timeout(4000) });
-  if (tile.ok) ok('OpenStreetMap kartasy ýüklenýär');
+  const tile = await fetch('https://tile.openstreetmap.org/15/21699/12645.png', { method: 'HEAD', headers: { Referer: 'http://localhost/' }, signal: AbortSignal.timeout(4000) });
+  if (tile.ok) ok('Karta plitalary (OpenStreetMap) ýüklenýär');
   else warn(`Karta plitalary: HTTP ${tile.status}`, 'telefonyň hotspot-yny ulanyň; kartasyz hem işleýär (tor fonda)');
 } catch {
   warn('Internet ýok: karta fony ýüklenmez', 'hotspot açyň; markerler we ugurlar internetsiz hem görünýär');

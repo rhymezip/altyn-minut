@@ -54,6 +54,10 @@ Keep **"Häzir kömek edip bilerin"** ON and leave the app open on that screen.
 
 **Phone 1 (patient):** nothing to sign in. Optional: fill in **Lukmançylyk ID** so the medic receives blood type and allergies.
 
+**Laptop, terminal 4 (check):** in `backend`, run `npm run preflight`. Every line must be ✔ ("Sahna taýýar!"); it prints the address phones and the projector use.
+
+**Projector:** open the web panel at the printed address, sign in as `dispatcher-1` (PIN 2026), open **Sahna ekrany** and press `F` for full screen. It shows the map and a live race: volunteers vs the ambulance, and announces **"Altyn minut — CPR started X:XX before the ambulance"** the moment CPR starts. Leave it on the projector for the whole run.
+
 Do one full rehearsal, then type `r` in the stage console.
 
 ## The run

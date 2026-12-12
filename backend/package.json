@@ -11,7 +11,8 @@
     "start": "node --env-file-if-exists=.env dist/main.js",
     "dev": "npm run build && npm start",
     "test": "npm run build && node --env-file-if-exists=.env --test",
-    "migrate": "node --env-file-if-exists=.env dist/migrate.js"
+    "migrate": "node --env-file-if-exists=.env dist/migrate.js",
+    "preflight": "node --env-file-if-exists=.env scripts/preflight.mjs"
   },
   "devDependencies": {
     "@types/node": "22.20.5",

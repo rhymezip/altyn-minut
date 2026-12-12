@@ -2,7 +2,7 @@ import { get, live, on, post, session } from '../api.js';
 import {
   callCard, caseBadges, decisionSupport, emptyState, news2Block, priorityBadge, responderRows, sortCases, statusSteps, timeline,
 } from '../components.js';
-import { busy, clear, debounce, dialog, h, keepScroll, toast } from '../dom.js';
+import { busy, clear, debounce, dialog, h, keepScroll, since, toast } from '../dom.js';
 import { t } from '../i18n.js';
 import { createMap, drawCase } from '../map.js';
 
@@ -158,7 +158,7 @@ export function mount(main, ctx) {
   function header(item) {
     return h('div.card.case-head',
       h('div.line', priorityBadge(item.priority), h('h2.grow', t(`category.${item.category}`)),
-        item.status === 'closed' ? h('span.badge', t('status.closed')) : h('span.timer', { dataset: { since: item.createdAt } }, '')),
+        item.status === 'closed' ? h('span.badge', t('status.closed')) : h('span.timer', { dataset: { since: item.createdAt } }, since(item.createdAt))),
       h('div.line', ...caseBadges(item)),
       statusSteps(item.status),
       h('div.small.faint.mono', item.id));

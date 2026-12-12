@@ -1,5 +1,5 @@
 import { session } from './api.js';
-import { clock, duration, h } from './dom.js';
+import { clock, duration, h, since } from './dom.js';
 import { t } from './i18n.js';
 
 export const STATUS_ORDER = ['open', 'dispatched', 'pre_alerted', 'ready', 'closed'];
@@ -46,7 +46,7 @@ export function callCard(item, { selected, onSelect, fresh }) {
     type: 'button', 'aria-current': selected ? 'true' : undefined, onclick: onSelect,
   },
   h('div.title', priorityBadge(item.priority), h('span.grow', t(`category.${item.category ?? 'other'}`)),
-    item.status === 'closed' ? h('span.faint.small', clock(item.updatedAt)) : h('span.timer.small', { dataset: { since: item.createdAt } }, '')),
+    item.status === 'closed' ? h('span.faint.small', clock(item.updatedAt)) : h('span.timer.small', { dataset: { since: item.createdAt } }, since(item.createdAt))),
   h('div.meta', h('span', t(`status.${item.status}`)), ...caseBadges(item)));
 }
 

@@ -6,18 +6,19 @@ import { t } from './i18n.js';
 const PANEL_ROLES = ['dispatcher', 'medic', 'hospital', 'admin', 'superadmin'];
 
 const NAV = {
-  dispatcher: ['calls', 'prepositioning', 'analytics', 'audit'],
+  dispatcher: ['calls', 'stage', 'prepositioning', 'analytics', 'audit'],
   medic: ['medic'],
   hospital: ['hospital'],
-  admin: ['overview', 'calls', 'analytics', 'volunteers', 'prepositioning', 'audit'],
-  superadmin: ['overview', 'calls', 'analytics', 'volunteers', 'prepositioning', 'audit', 'accounts', 'settings'],
+  admin: ['overview', 'calls', 'stage', 'analytics', 'volunteers', 'prepositioning', 'audit'],
+  superadmin: ['overview', 'calls', 'stage', 'analytics', 'volunteers', 'prepositioning', 'audit', 'accounts', 'settings'],
 };
 const ICONS = {
-  calls: '◉', medic: '✚', hospital: 'H', overview: '▦', analytics: '▤', volunteers: '♥', prepositioning: '⌖',
+  calls: '◉', stage: '▶', medic: '✚', hospital: 'H', overview: '▦', analytics: '▤', volunteers: '♥', prepositioning: '⌖',
   audit: '☰', accounts: '⚿', settings: '⚙',
 };
 const VIEWS = {
   calls: () => import('./views/dispatcher.js'),
+  stage: () => import('./views/stage.js'),
   medic: () => import('./views/medic.js'),
   hospital: () => import('./views/hospital.js'),
   overview: () => import('./views/overview.js'),

@@ -3,7 +3,7 @@ import {
   callCard, caseBadges, decisionSupport, emptyState, historyEntries, medicalIdCard, news2Block, priorityBadge, responderRows,
   sortCases, statusSteps, vitalsGrid,
 } from '../components.js';
-import { busy, clear, h, keepScroll, toast } from '../dom.js';
+import { busy, clear, h, keepScroll, since, toast } from '../dom.js';
 import { t } from '../i18n.js';
 import { createMap, drawCase } from '../map.js';
 
@@ -295,7 +295,7 @@ export function mount(main, ctx) {
     const panel = panelsFor(item.id);
     keepScroll(detail, () => clear(detail,
       h('div.card.case-head',
-        h('div.line', priorityBadge(item.priority), h('h2.grow', t(`category.${item.category}`)), h('span.timer', { dataset: { since: item.createdAt } }, '')),
+        h('div.line', priorityBadge(item.priority), h('h2.grow', t(`category.${item.category}`)), h('span.timer', { dataset: { since: item.createdAt } }, since(item.createdAt))),
         h('div.line', ...caseBadges(item)), statusSteps(item.status),
         item.triageReason ? h('p.small', item.triageReason) : null),
       crewCard(item),

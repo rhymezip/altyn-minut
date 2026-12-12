@@ -55,6 +55,8 @@ curl -fsS http://127.0.0.1:3001/api/demo/session \
   -d '{"actorId":"dispatcher-1","pin":"2026"}'
 ```
 
+**Sahne öncesi kontrol:** backend çalışırken `backend/` içinde `npm run preflight` Postgres'i, şemayı, backend'i, telefonların erişeceği ağ adreslerini (`HOST=0.0.0.0` gerekip gerekmediği), demo hesaplarını, ayarları, bekleyen çağrıları, gönüllüleri, SMS ağ geçidini ve harita için interneti denetler; panel ve mobil için kullanılacak adresi basar. Hepsi ✔ ise "Sahna taýýar!" yazar.
+
 Sahne akışını baştan sona Türkmence prova etmek için API çalışırken `backend/` dizininde `API=http://127.0.0.1:3001 ./scripts/demo-walkthrough.sh` çalıştırın (`SPEED=20` hızlı kontrol). Betik demoyu sıfırlar, 12 adımı her cihazın oturumuyla oynatır ve bir adım başarısız olursa sıfırdan farklı kodla çıkar.
 
 Başlangıçta backend, PostgreSQL şema geçişlerini uygular ve demo kaynaklarını hazırlar. Şema geçişlerini ayrı çalıştırmak için build sonrasında `npm run migrate` kullanın. Backend testlerini `backend/` dizininde `npm test` ile çalıştırın. Testler kendi PostgreSQL şemasını oluşturur ve sonunda kaldırır. Bir test, `docs/openapi.json` sözleşmesini canlı yanıtlara karşı denetler. Ayrı bir test veritabanı için `TEST_DATABASE_URL` tanımlayın. Demo hesabı ve servis yapılandırması [API rehberinde](docs/API.md) listelenir.
@@ -65,7 +67,7 @@ Backend çalışırken tarayıcıda `http://127.0.0.1:3001/` (ağdan `http://<di
 
 | Hesap | PIN | Ekran |
 | --- | --- | --- |
-| `dispatcher-1` | 2026 | Canlı çağrı kuyruğu, harita (rota ve ETA), açıklanabilir ekip önerisi, sevk, simülasyon, hazır mesajlar, öncelik değişikliği, iptal, kapatma |
+| `dispatcher-1` | 2026 | **Sahne ekranı** (projektör: tam ekran harita, gönüllü–ambulans yarışı, "Altyn minut" anı; `F` tam ekran), canlı çağrı kuyruğu, harita (rota ve ETA), açıklanabilir ekip önerisi, sevk, simülasyon, hazır mesajlar, öncelik değişikliği, iptal, kapatma |
 | `medic-1` … `medic-5` | 2026 | Vital bulgular ve canlı NEWS2, hastane önerisi ve ön bildirim, demo hasta geçmişi (onam), aile bildirimi, ekip durumu |
 | `hospital-1` … `hospital-3` | 2026 | Ön bildirimler, "Taýýar, garaşýarys ✓", yetenek ve doluluk panosu |
 | `admin-1` | 2026 | Özet, analitik, gönüllü kaydı (doğrulama, sertifika), ön konumlandırma, audit, salt okunur çağrılar |

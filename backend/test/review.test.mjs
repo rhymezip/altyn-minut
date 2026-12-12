@@ -328,3 +328,17 @@ test('[jury] the stage scenario carries a Turkmen medical ID and a vitals sample
   assert.equal(computeNews2(scenario.vitals).total, 8);
   assert.equal(computeNews2(scenario.vitals).risk, 'high');
 });
+
+test('[medium] a WebSocket of an evicted session is closed with 1008, not left streaming', async () => {
+  const { default: WebSocket } = await import('ws');
+  await withApp(async ({ app, login }) => {
+    const first = await login('patient-1');
+    const socket = new WebSocket(`ws://127.0.0.1:${app.server.address().port}/api/events`);
+    socket.on('open', () => socket.send(JSON.stringify({ type: 'authenticate', token: first })));
+    await once(socket, 'message');
+    const closed = once(socket, 'close');
+    for (let index = 0; index < 20; index++) await login('patient-1');
+    const [code] = await closed;
+    assert.equal(code, 1008);
+  });
+});

@@ -468,7 +468,11 @@ export async function createApp(options: { databaseUrl: string; origins?: string
       if (!validPin(pin) || !actor) unauthenticated('error.invalid_credentials');
       const own = [...sessions].filter(([, item]) => item.actor.id === actor.id);
       // Map iteration order is insertion order, so the first entries are the oldest sessions.
-      for (const [stale] of own.slice(0, Math.max(0, own.length - MAX_SESSIONS_PER_ACTOR + 1))) sessions.delete(stale);
+      for (const [stale, item] of own.slice(0, Math.max(0, own.length - MAX_SESSIONS_PER_ACTOR + 1))) {
+        item.expiresAt = 0; // its open WebSocket must not keep streaming
+        sessions.delete(stale);
+      }
+      for (const { socket, session: open } of subscriptions) if (open.expiresAt <= Date.now()) socket.close(1008, 'Session expired');
       if (sessions.size >= MAX_SESSIONS) throw apiError(503, 'SESSION_LIMIT', 'error.session_limit');
       const token = randomBytes(32).toString('base64url');
       const lang = data.lang as Lang | undefined;

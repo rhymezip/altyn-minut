@@ -1,6 +1,6 @@
 # Altyn Minut
 
-**Ambulans gelýänçä hem kömek ýanyňda**  
+**Tiz kömek gelýänçä hem kömek ýanyňda**  
 Ambulans gelene kadar yardım yanında.
 
 Altyn Minut, hasta, gönüllü, dispeçer, ambulans ekibi ve hastane arasındaki acil çağrı sürecini tek demoda gösterir. İki gönüllüden biri CPR, diğeri AED görevini alır. Dispeçer ambulansı onaylar. Sağlık personeli kurgusal hastaneye ön bildirim gönderir. Hastane hazırlığını bildirir ve vaka kapandığında takip konumları kaldırılır.

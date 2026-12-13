@@ -90,7 +90,7 @@ export function mount(main, ctx) {
   function idle() {
     return h('div.stage-idle',
       h('div.stage-brand', 'Altyn Minut'),
-      h('div.stage-slogan', 'Ambulans gelýänçä hem kömek ýanyňda'),
+      h('div.stage-slogan', 'Tiz kömek gelýänçä hem kömek ýanyňda'),
       kpi ? h('div.stage-kpis',
         h('div', h('strong', kpi.cprBeforeAmbulance.percent === null ? '—' : `${kpi.cprBeforeAmbulance.percent}%`), h('span', t('overview.cpr_before'))),
         h('div', h('strong', String(kpi.totals.cases)), h('span', t('analytics.calls'))),

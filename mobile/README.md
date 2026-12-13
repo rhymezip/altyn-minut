@@ -1,7 +1,7 @@
 # Altyn Minut — user app (Expo / React Native)
 
 The patient and volunteer app for the hackathon **"Tiz kömek hyzmatlaryny sanlylaşdyrmak"** (TDLU, 15 December 2026).
-Slogan: *Ambulans gelýänçä hem kömek ýanyňda* — help is beside you even before the ambulance arrives.
+Slogan: *Tiz kömek gelýänçä hem kömek ýanyňda* — help is beside you even before the ambulance arrives.
 
 Prototype with **synthetic data only**. Decision support only: it never diagnoses; dispatchers and medics decide.
 

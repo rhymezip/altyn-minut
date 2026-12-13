@@ -125,7 +125,7 @@ say "$(field 'd.decisionSupport')"
 api POST "${C}/dispatch" "$(tok "${D}")" "{\"brigadeId\":\"${BRIGADE}\"}"; expect_status 200
 check 'd.status === "dispatched"' "${BRIGADE_LABEL} ugradyldy (ulgam özbaşdak ugratmaýar, dispetçer tassyklady)"
 
-step "6. Simulýasiýa (tizlik ${SPEED}): meýletinçiler ambulansdan öň ýetýär"
+step "6. Simulýasiýa (tizlik ${SPEED}): meýletinçiler tiz kömekden öň ýetýär"
 api POST /api/demo/simulation "$(tok "${D}")" "{\"caseId\":\"${CASE}\",\"action\":\"start\",\"speed\":${SPEED}}"; expect_status 200
 LIMIT=$(( $(printf '%s' "${SCENARIO}" | json 'd.simulation.secondsAtSpeed1.ambulance') / SPEED + 60 ))
 sim_start=$(date +%s); last_line=''; arrivals='{}'
@@ -145,9 +145,9 @@ while :; do
 done
 check "d.simulation && d.simulation.labelCode === 'label.simulation'" "ekranda bellik: «$(field 'd.simulation.label')»"
 BODY=${arrivals}
-check 'd["cpr-1"] <= d["ambulance"] && d["aed-2"] <= d["ambulance"]' "meýletinçiler ambulansdan öň ýetdi (CPR t+$(field 'd["cpr-1"]') s, AED t+$(field 'd["aed-2"]') s, ambulans t+$(field 'd.ambulance') s)"
+check 'd["cpr-1"] <= d["ambulance"] && d["aed-2"] <= d["ambulance"]' "meýletinçiler tiz kömekden öň ýetdi (CPR t+$(field 'd["cpr-1"]') s, AED t+$(field 'd["aed-2"]') s, tiz kömek t+$(field 'd.ambulance') s)"
 api GET "/api/audit?caseId=${CASE}" "$(tok "${D}")"; expect_status 200
-check 'd.entries.findIndex(e => e.detail && e.detail.status === "cpr_started") < d.entries.findIndex(e => e.action === "crew_status" && e.detail.status === "arrived")' 'audit: CPR ambulans gelmezden öň başlandy'
+check 'd.entries.findIndex(e => e.detail && e.detail.status === "cpr_started") < d.entries.findIndex(e => e.action === "crew_status" && e.detail.status === "arrived")' 'audit: YÝR tiz kömek gelmezden öň başlandy'
 
 step '7. Lukman planşeti; sürüjiniň ekrany diňe ugur; demo hassahana taryhy'
 api GET "${C}" "$(tok "${DRV}")"; expect_status 200
@@ -206,7 +206,7 @@ check 'd.status === "closed" && d.location === undefined && d.responders === und
 api GET "${C}" "$(tok "${P}")"; expect_status 200
 check 'd.locationSharingEnded && d.location === undefined' "näsaga: «$(field 'd.locationSharingEnded.text')»"
 api GET /api/analytics "$(tok "${D}")"; expect_status 200
-check 'd.cprBeforeAmbulance.percent === 100' "analitika: ambulansdan öň CPR $(field 'd.cprBeforeAmbulance.percent') %, AED-e çenli $(field 'String(d.volunteers.timeToAed.medianSeconds).replace(".", ",")') s"
+check 'd.cprBeforeAmbulance.percent === 100' "analitika: tiz kömekden öň CPR $(field 'd.cprBeforeAmbulance.percent') %, AED-e çenli $(field 'String(d.volunteers.timeToAed.medianSeconds).replace(".", ",")') s"
 api GET "${C}" "$(tok "${V1}")"; expect_status 200
 check 'd.debrief && d.volunteer.instruction === undefined' "meýletinçi: «$(field 'd.debrief.thanks')» $(field 'd.debrief.supportContact')"
 api POST "${C}/debrief" "$(tok "${V1}")" '{"wellbeing":"ok"}'; expect_status 200

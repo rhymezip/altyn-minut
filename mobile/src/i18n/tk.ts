@@ -1,7 +1,7 @@
 // Turkmen (default). Proofread by a native speaker before the demo.
 export const tk = {
   appName: 'Altyn Minut',
-  slogan: 'Ambulans gelýänçä hem kömek ýanyňda',
+  slogan: 'Tiz kömek gelýänçä hem kömek ýanyňda',
   roleQuestion: 'Size näme gerek?',
   roleNeedHelp: 'Maňa kömek gerek',
   roleNeedHelpSub: 'Tiz kömek çagyrmak',
@@ -100,7 +100,7 @@ export const tk = {
   stClosed: 'Tamamlandy',
   stCancelled: 'Ýatyryldy',
   waitingDispatcher: 'Dispetçer çagyryşy barlaýar…',
-  ambulanceEta: 'Ambulans: ~{min} min',
+  ambulanceEta: 'Tiz kömek: ~{min} min',
   estimate: 'çak bilen',
   volunteerComing: 'Meýletinçi lukman ~{min} min-da gelýär',
   volunteerOnScene: 'Meýletinçi ýerinde — YÝR edýär',
@@ -120,7 +120,7 @@ export const tk = {
   whatNotToDo: 'Näme etmeli däl',
   map: 'Karta',
   you: 'Siz',
-  ambulance: 'Ambulans',
+  ambulance: 'Tiz kömek',
   volunteer: 'Meýletinçi',
   aed: 'AED',
 
@@ -213,7 +213,7 @@ export const tk = {
   mArrived: 'Ýetip geldim',
   mOnScene: 'Siz ýerinde. YÝR-e başlaň.',
   mAedSteps: 'AED: enjamy açyň → sesli görkezmä eýeriň → elektrodlary goýuň → şok wagtynda hiç kim degmesin.',
-  mBrigadeEta: 'Ambulans: ~{min} min',
+  mBrigadeEta: 'Tiz kömek: ~{min} min',
   mOthers: 'Ýene {n} meýletinçi ýolda',
   mReleased_covered: 'Eýýäm ýeterlik kömek gelýär — sag boluň!',
   mReleased_brigade_arrived: 'Brigada geldi — işi tabşyryň. Sag boluň!',

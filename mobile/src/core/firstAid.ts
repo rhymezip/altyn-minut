@@ -8,7 +8,7 @@ type Key = Category | 'arrest';
 
 const tk: Record<Key, Lines> = {
   arrest: {
-    do: ['Derrew YÝR-e başlaň: döşüň ortasyna minutda 100–120 gezek basyň.', 'Ýakynda AED bar bolsa, kimdir birini getirmäge iberiň.', 'Brigada gelýänçä durmaň.'],
+    do: ['Derrew YÝR-e başlaň: döşüň ortasyna minutda 100–120 gezek basyň.', 'Ýakynda AED bar bolsa, kimdir birini getirmäge iberiň.', 'Topar gelýänçä durmaň.'],
     dont: ['Dem alýarmy diýip 10 sekuntdan köp barlamaň.', 'Adamy ýeke goýmaň.'],
   },
   heart: {

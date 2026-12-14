@@ -32,7 +32,9 @@ export interface BackendCase {
   category?: BackendCategory;
   suspectedArrest?: boolean;
   cancelled?: boolean;
-  crewStatus?: 'en_route' | 'arrived' | 'handover';
+  crewStatus?: 'en_route' | 'arrived' | 'transporting' | 'handover';
+  /** The server's single progress line (newer servers): received → en_route → on_scene → transporting → closed. */
+  phase?: 'received' | 'en_route' | 'on_scene' | 'transporting' | 'closed' | 'cancelled';
   location?: LatLng;
   responders?: { responder: string; lat: number; lng: number }[];
   messages?: { id: string; from: string; presetId: string; number?: number; text: string; at: string }[];
@@ -189,6 +191,15 @@ function toChat(m: NonNullable<BackendCase['messages']>[number]): ChatMessage {
 
 // ---- patient view ------------------------------------------------------------------------------------
 
+/** Where the call is, from the crew's progress (a hospital pre-alert alone does not mean the patient left). */
+export function backendPhase(b: Pick<BackendCase, 'status' | 'cancelled' | 'crewStatus' | 'phase'>): NonNullable<BackendCase['phase']> {
+  if (b.status === 'closed') return b.cancelled ? 'cancelled' : 'closed';
+  if (b.phase) return b.phase;
+  if (b.crewStatus === 'transporting' || b.crewStatus === 'handover') return 'transporting';
+  if (b.crewStatus === 'arrived') return 'on_scene';
+  return b.status === 'open' ? 'received' : 'en_route';
+}
+
 const ON_SCENE_M = 30;
 
 export interface PatientMemo {
@@ -197,18 +208,14 @@ export interface PatientMemo {
 
 export function patientView(link: CallLink, clientId: string, b: BackendCase, memo: PatientMemo, now = Date.now()): PatientCallView {
   const patient = b.location ?? link.location;
+  const phase = backendPhase(b);
   const status: PatientCallView['status'] =
-    b.status === 'closed'
-      ? b.cancelled
-        ? 'cancelled'
-        : 'closed'
-      : b.status === 'pre_alerted' || b.status === 'ready'
-        ? 'transporting'
-        : b.status === 'dispatched'
-          ? b.crewStatus === 'arrived' || b.crewStatus === 'handover'
-            ? 'on_scene'
-            : 'dispatched'
-          : 'received';
+    phase === 'cancelled' ? 'cancelled'
+      : phase === 'closed' ? 'closed'
+        : phase === 'transporting' ? 'transporting'
+          : phase === 'on_scene' ? 'on_scene'
+            : phase === 'en_route' ? 'dispatched'
+              : 'received';
 
   const markers = b.responders ?? [];
   const amb = markers.find((r) => r.responder === 'ambulance');
@@ -312,7 +319,8 @@ export function volunteerUpdate(b: BackendCase, ctx: { firstSeenAt: number; devi
   }
   // assigned
   if (b.status === 'closed') return { kind: 'released', reason: b.cancelled ? 'cancelled' : 'closed' };
-  if (b.status === 'pre_alerted' || b.status === 'ready') return { kind: 'released', reason: 'brigade_arrived' };
+  const callPhase = backendPhase(b);
+  if (callPhase === 'on_scene' || callPhase === 'transporting' || b.status === 'ready') return { kind: 'released', reason: 'brigade_arrived' };
   if (!patient) return { kind: 'none' };
 
   const reached = new Set((v.events ?? []).map((e) => e.status));

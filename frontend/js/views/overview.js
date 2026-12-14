@@ -2,6 +2,8 @@ import { get, on } from '../api.js';
 import { clear, clock, h } from '../dom.js';
 import { t } from '../i18n.js';
 import { createMap } from '../map.js';
+import { ic } from '../components.js';
+import { stars } from './volunteers.js';
 
 /** Admin dashboard: headline numbers, live operations map and recent activity. Refreshes on every live snapshot. */
 export function mount(main, ctx) {
@@ -16,9 +18,9 @@ export function mount(main, ctx) {
     h('div.grid', { style: { gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)' } },
       h('div.map-card', { style: { height: '440px' } }, mapEl),
       h('div.stack',
-        h('div.card', h('div.card-head', h('h3', t('overview.by_status'))), statusBars),
+        h('div.card', h('div.card-head', h('h3', ic('trophy', 18), t('rating.title')), h('a.small', { href: '#/volunteers' }, t('overview.manage_volunteers'))), statusBars),
         h('div.card', h('div.card-head', h('h3', t('overview.volunteers'))), volunteerBox))),
-    h('div.card', h('div.card-head', h('h3', t('overview.activity')), h('a.small', { href: '#/audit' }, t('overview.full_audit'))), activity)));
+    h('div.card', h('div.card-head', h('h3', t('overview.activity'))), activity)));
 
   const view = createMap(mapEl, ctx.scenario?.map ?? {});
   view.invalidate();
@@ -31,8 +33,9 @@ export function mount(main, ctx) {
     let overview;
     let analytics;
     let layers;
+    let board;
     try {
-      [overview, analytics, layers] = await Promise.all([get('/api/admin/overview'), get('/api/analytics'), get('/api/map/layers')]);
+      [overview, analytics, layers, board] = await Promise.all([get('/api/admin/overview'), get('/api/analytics'), get('/api/map/layers'), get('/api/volunteers/leaderboard')]);
     } catch (error) {
       clear(kpis, h('div.notice.danger', error.message));
       return;
@@ -44,17 +47,15 @@ export function mount(main, ctx) {
       kpi(t('overview.brigades_free'), `${overview.brigades.total - overview.brigades.busy}/${overview.brigades.total}`, t('overview.brigades_busy', { n: overview.brigades.busy })),
       kpi(t('overview.cpr_before'), cpr.percent === null ? '—' : `${cpr.percent}%`, t('overview.cpr_before_sub', { n: cpr.withCprBeforeAmbulance, total: cpr.suspectedArrests }), 'gold'),
       kpi(t('overview.call_to_dispatch'), median === null ? '—' : `${Math.round(median)} s`, t('overview.median')));
-    const statuses = ['open', 'dispatched', 'pre_alerted', 'ready', 'closed'];
-    const max = Math.max(1, ...statuses.map(item => overview.cases.byStatus[item] ?? 0));
-    clear(statusBars, statuses.map(item => h('div.bar', h('span', t(`status.${item}`)),
-      h('div.track', h('div.fill', { style: { width: `${((overview.cases.byStatus[item] ?? 0) / max) * 100}%` } })),
-      h('span.num', String(overview.cases.byStatus[item] ?? 0)))));
+    clear(statusBars, h('div.stack.tight', board.entries.slice(0, 5).map(entry => h('div.row.nowrap',
+      h('strong.mono', { style: { width: '28px' } }, `#${entry.rank}`),
+      h('div.grow', h('strong', entry.name), h('div', stars(entry.stars, 13))),
+      h('div', { style: { textAlign: 'right' } }, h('strong', String(entry.points)), h('div.tiny.muted', t('rating.points')))))));
     const v = overview.volunteers;
     clear(volunteerBox,
       h('div.row', h('span.badge.green', `${v.eligible} ${t('volunteer.state.eligible')}`), h('span.badge.gold', `${v.onCase} ${t('volunteer.state.on_case')}`)),
       h('div.row', h('span.badge.amber', `${v.unverified} ${t('volunteer.state.unverified')}`), h('span.badge.red', `${v.certExpired} ${t('volunteer.state.cert_expired')}`)),
-      h('p.small.muted', t('overview.connections', { n: overview.liveConnections.total })),
-      h('a.btn.small', { href: '#/volunteers' }, t('overview.manage_volunteers')));
+      h('p.small.muted', t('overview.connections', { n: overview.liveConnections.total })));
     clear(activity, overview.recentActivity.length === 0 ? h('p.muted.small', t('audit.empty'))
       : overview.recentActivity.map(entry => h('div.row.small', h('span.mono.faint', clock(entry.at)), h('strong', t(`action.${entry.action}`, {}, entry.action)),
         h('span.muted', entry.actorId), entry.caseId ? h('span.mono.faint', entry.caseId.slice(0, 8)) : null)));
@@ -67,10 +68,11 @@ export function mount(main, ctx) {
     view.keepOnly('volunteers', layers.volunteers.map(item => item.markerId));
   }
 
+  // A running simulation sends a snapshot every second: refresh at most every few seconds.
   let pending = null;
   const off = on('cases', () => {
-    clearTimeout(pending);
-    pending = setTimeout(refresh, 400);
+    if (pending) return;
+    pending = setTimeout(() => { pending = null; void refresh(); }, 2500);
   });
   const timer = setInterval(refresh, 15_000);
   void refresh();

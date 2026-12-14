@@ -164,7 +164,7 @@ test('[medium] no volunteer joins after the hospital is ready or the crew handed
 
     const second = (await create('patient-2', 'a2')).data.id;
     await act('dispatcher-1', second, 'dispatch', { brigadeId: 'brigade-2' });
-    await act('driver-2', second, 'crew-status', { status: 'handover' });
+    await act('driver-2', second, 'crew-status', { status: 'transporting' });
     assert.equal((await act('volunteer-1', second, 'accept')).data.error.messageKey, 'error.volunteers_released');
   });
 });
@@ -259,7 +259,7 @@ test('[i18n] Turkmen dictionary: one term per concept and no English words leaki
   assert.ok(!/kömekçi|meýletin(?!çi)/.test(all), 'volunteer = "meýletinçi" everywhere');
   assert.ok(!/tevek/i.test(all), 'maternity = "dogluş bölümi"');
   assert.ok(!/defibril/i.test(all), 'defibrillator = "AED" everywhere');
-  assert.ok(!/reanim|ambulans brigada/i.test(all), 'reanimation = "janlandyryş", brigade = "brigada"');
+  assert.ok(!/reanim|ambulans topar/i.test(all), 'reanimation = "janlandyryş", brigade = "topar"');
   // Field names, codes and units are allowed; plain English words are not.
   const english = /\b(the|and|volunteer|hospital|brigade|ambulance|patient|required|must|only|demo data)\b/i;
   const strip = text => text.replace(/\{\w+\}/g, '').replace(/\b[a-z]+[A-Z]\w*\b|\b[a-z]+_[a-z_]+\b/g, '');
@@ -300,7 +300,7 @@ test('[jury] closing or readying a closed case says it is closed, not "only a re
 test('[jury] reasons name the brigade by its label, decimals use a comma in tk/ru, minutes are whole', async () => {
   const params = { district: 'D', calls: 0.67, hour: '13', coverage: 3, brigade: 'B', km: 8.2, minutes: 19 };
   assert.equal(t('prepos.reason', params, 'tk'),
-    'D etrabynda sagat 13:00 töweregi her sagatda takmynan 0,67 çagyryş garaşylýar we 3 km içinde boş brigada ýok. B iň ýakyn boş brigada (8,2 km, takmynan 19 min, bahalandyryş).');
+    'D etrabynda sagat 13:00 töweregi her sagatda takmynan 0,67 çagyryş garaşylýar we 3 km içinde boş topar ýok. B iň ýakyn boş topar (8,2 km, takmynan 19 min, bahalandyryş).');
   assert.match(t('prepos.reason', params, 'ru'), /0,67/);
   assert.match(t('prepos.reason', params, 'en'), /0\.67 calls/);
   for (const item of suggestPrepositioning(13, brigades).suggestions) assert.ok(Number.isInteger(item.estimatedMinutes));

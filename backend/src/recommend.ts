@@ -1,13 +1,17 @@
 import { DEFAULT_LANG, t, type Lang, type MessageKey, type Params } from './i18n/index.js';
-import { ambulanceMinutes, haversineKm } from './geo.js';
+import { ambulanceKmhFor, ROAD_FACTOR } from './geo.js';
+import { driveMinutes } from './roads.js';
 import type { Capability, Category, Load, Point, Priority, Profile } from './model.js';
 
 export const BUSY_PENALTY_MIN = 5;
 export const DUAL_DISPATCH_GAP_MIN = 5;
 
-/** Estimated road time in minutes (unrounded): straight line x 1.35 at 45 km/h (P1) or 35 km/h. */
+/**
+ * Estimated driving time in minutes (unrounded) at 45 km/h (P1) or 35 km/h: along the street network when the
+ * road graph is loaded, otherwise straight line x 1.35.
+ */
 export function etaMinutes(from: Point, to: Point, priority: Priority): number {
-  return ambulanceMinutes(haversineKm(from, to), priority);
+  return driveMinutes(from, to, ambulanceKmhFor(priority), ROAD_FACTOR);
 }
 
 export function neededProfile(category: Category, suspectedArrest: boolean): Profile {

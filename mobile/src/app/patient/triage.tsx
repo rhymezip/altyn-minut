@@ -82,6 +82,17 @@ export default function Triage() {
     sendCall({ answers: a, triage: triage(a), loc });
   }, [step, loc, answers, sendCall]);
 
+  // Callers in a hurry may skip the questions: unanswered ones count as "don't know" and the call goes now.
+  function skip() {
+    setAnswers({
+      category: answers.category ?? 'other',
+      conscious: answers.conscious ?? 'unknown',
+      breathing: answers.breathing ?? 'unknown',
+      redFlag: answers.redFlag ?? 'unknown',
+    });
+    setStep('sending');
+  }
+
   const yn = (onPick: (v: YesNoUnknown) => void) => (
     <Grid>
       <Choice label={t('yes')} icon="check" onPress={() => onPick('yes')} />
@@ -158,6 +169,16 @@ export default function Triage() {
         </Card>
       )}
 
+      {step !== 'sending' && (
+        <>
+          <Btn label={t('skipQuestions')} icon="siren" variant="danger" onPress={skip} />
+          {step === 'category' ? (
+            <P muted size={12} center>
+              {t('skipHint')}
+            </P>
+          ) : null}
+        </>
+      )}
       {step !== 'category' && step !== 'sending' && (
         <Btn
           label={t('back')}

@@ -4,6 +4,15 @@ import { t } from './i18n.js';
 import { icon } from './icons.js';
 
 export const STATUS_ORDER = ['open', 'dispatched', 'pre_alerted', 'ready', 'closed'];
+/** The one progress line every screen shows (server field `phase`; derived for older servers). */
+export const PHASES = ['received', 'en_route', 'on_scene', 'transporting', 'closed'];
+export function phaseOf(item) {
+  if (item.phase) return item.phase;
+  if (item.status === 'closed') return item.cancelled ? 'cancelled' : 'closed';
+  if (item.crewStatus === 'transporting' || item.crewStatus === 'handover') return 'transporting';
+  if (item.crewStatus === 'arrived') return 'on_scene';
+  return item.status === 'open' ? 'received' : 'en_route';
+}
 const PRIORITY_RANK = { P1: 0, P2: 1, P3: 2 };
 const PRIORITY_ICON = { P1: 'triangle-alert', P2: 'circle-dot', P3: 'check' };
 export const CATEGORY_ICON = { heart: 'heart-pulse', trauma: 'activity', child: 'baby', pregnancy: 'hand-heart', other: 'circle-help' };
@@ -40,9 +49,11 @@ export function caseBadges(item) {
   return badges;
 }
 
-export function statusSteps(status) {
-  const index = STATUS_ORDER.indexOf(status);
-  return h('div.steps', STATUS_ORDER.map((item, i) => h(`div.step${i <= index ? '.done' : ''}${i === index ? '.now' : ''}`, t(`status.${item}`))));
+export function statusSteps(item) {
+  const phase = phaseOf(item);
+  const index = PHASES.indexOf(phase === 'cancelled' ? 'closed' : phase);
+  return h('div.steps', PHASES.map((step, i) => h(`div.step${i <= index ? '.done' : ''}${i === index ? '.now' : ''}`,
+    t(`phase.${phase === 'cancelled' && step === 'closed' ? 'cancelled' : step}`))));
 }
 
 export function callCard(item, { selected, onSelect, fresh }) {
@@ -52,7 +63,7 @@ export function callCard(item, { selected, onSelect, fresh }) {
   h('div.title', priorityBadge(item.priority), h('span.grow', t(`category.${item.category ?? 'other'}`)),
     item.status === 'closed' ? h('span.faint.small', clock(item.updatedAt))
       : h('span.timer.small', { dataset: { since: item.createdAt } }, since(item.createdAt))),
-  h('div.meta', h('span', t(`status.${item.status}`)), ...caseBadges(item)));
+  h('div.meta', h('span', t(`phase.${phaseOf(item)}`)), ...caseBadges(item)));
 }
 
 export function decisionSupport(text) {

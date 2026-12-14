@@ -374,8 +374,8 @@ dialog .dlg .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .eta-card { display: flex; align-items: center; gap: 14px; }
 .eta-card .big { font-size: 44px; font-weight: 900; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; line-height: 1; }
 .eta-card .sub { font-size: 13px; color: var(--muted); font-weight: 600; }
-.status-track { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-.status-track div { text-align: center; font-size: 12px; font-weight: 700; color: var(--faint); display: flex; flex-direction: column; gap: 6px; }
+.status-track { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.status-track div { text-align: center; font-size: 11px; line-height: 1.2; font-weight: 700; color: var(--faint); display: flex; flex-direction: column; gap: 6px; }
 .status-track div::before { content: ""; height: 6px; border-radius: 3px; background: var(--line); }
 .status-track div.done { color: var(--ink); }
 .status-track div.done::before { background: var(--brand); }
@@ -470,3 +470,15 @@ dialog .dlg .actions { display: flex; justify-content: flex-end; gap: 8px; }
 .crew-top .user-btn { padding: 5px; }
 .crew-top .user-btn > span:not(.avatar) { display: none; }
 .crew-top .pill-switch button { padding: 7px 9px; }
+
+/* ---- Volunteer rating ---- */
+.stars { display: inline-flex; gap: 2px; vertical-align: middle; }
+.stars svg { color: var(--line); }
+.stars svg.on { color: #F59E0B; fill: #F59E0B; }
+.podiums { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: end; }
+.podium { display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 18px 12px; border-radius: 20px; background: var(--bg); border: 1px solid var(--line); }
+.podium.p1 { background: linear-gradient(160deg, #FEF3C7, #FFFBEB); border-color: #FCD34D; padding-top: 26px; padding-bottom: 26px; }
+.podium .medal { width: 48px; height: 48px; border-radius: 16px; display: grid; place-items: center; background: #fff; color: #B45309; box-shadow: 0 6px 16px rgba(180, 83, 9, .15); }
+.podium.p2 .medal { color: #64748B; }
+.podium.p3 .medal { color: #9A3412; }
+.podium .pts { font-weight: 900; font-size: 1.25rem; }

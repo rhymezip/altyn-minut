@@ -1,9 +1,9 @@
 import { get, live, on, post, session } from '../api.js';
 import {
-  callCard, cardHead, decisionSupport, emptyState, historyEntries, ic, medicalIdCard, news2Block, priorityBadge, sortCases,
+  callCard, cardHead, decisionSupport, emptyState, historyEntries, ic, medicalIdCard, news2Block, phaseOf, priorityBadge, sortCases,
   statusSteps, vitalsGrid,
 } from '../components.js';
-import { busy, clear, h, sections, toast } from '../dom.js';
+import { busy, clear, duration, h, sections, toast } from '../dom.js';
 import { t } from '../i18n.js';
 
 const CAPABILITIES = ['cardiology', 'stroke', 'trauma', 'pediatrics', 'maternity', 'icu', 'general'];
@@ -78,11 +78,17 @@ export function mount(main, ctx) {
     }
     const ready = item.status === 'ready' || item.status === 'closed';
     renderDetailSections([
-      ['hero', [item.id, item.priority, item.category, item.suspectedArrest, item.hospitalEtaMinutes, item.readinessLabels, session.lang], () => h('div.ready-hero',
+      ['hero', [item.id, item.priority, item.category, item.suspectedArrest, item.hospitalEtaMinutes, item.readinessLabels, phaseOf(item), session.lang], () => h('div.ready-hero',
         h('div.row', priorityBadge(item.priority), h('h2', { style: { color: '#fff' } }, t(`category.${item.category}`)),
           item.suspectedArrest ? h('span.chip.red', ic('heart-pulse', 14), t('badge.arrest')) : null),
         h('div.row.between',
-          h('div', h('div.lbl', t('hospital.eta')), h('div.eta', item.hospitalEtaMinutes ? `${item.hospitalEtaMinutes.minutes} min` : '—'), h('div.lbl', t('label.estimate'))),
+          h('div',
+            h('div.lbl', phaseOf(item) === 'transporting' ? t('hospital.transport_title')
+              : phaseOf(item) === 'on_scene' ? t('hospital.waiting_transport') : t('hospital.en_route_to_patient')),
+            h('div.eta', item.hospitalEtaMinutes?.seconds !== undefined
+              ? h('span', { dataset: { countdown: String(Date.now() + item.hospitalEtaMinutes.seconds * 1000) } }, duration(item.hospitalEtaMinutes.seconds))
+              : item.hospitalEtaMinutes ? `${item.hospitalEtaMinutes.minutes} min` : '—'),
+            h('div.lbl', t('label.estimate'))),
           h('div', { style: { textAlign: 'right' } }, h('div.lbl', t('hospital.readiness')),
             h('div.row', { style: { justifyContent: 'flex-end', marginTop: '6px' } }, (item.readinessLabels ?? []).map(label => h('span.chip.brand', label))))))],
       ['ready', [item.id, ready, session.lang], () => (ready ? h('div.ready-done', ic('circle-check', 22), t('hospital.ready_done')) : h('button.btn.ok.huge.block', {
@@ -92,7 +98,7 @@ export function mount(main, ctx) {
           toast(t('hospital.ready_sent'), 'ok');
         }),
       }, ic('check', 24), t('hospital.ready_button')))],
-      ['steps', [item.status, session.lang], () => h('div.card', statusSteps(item.status))],
+      ['steps', [item.status, item.phase, session.lang], () => h('div.card', statusSteps(item))],
       ['vitals', [item.id, item.vitals, session.lang], () => h('div.card.stack', cardHead(t('medic.vitals'), 'heart-pulse',
         item.vitals ? h('span.tiny.muted', new Date(item.vitals.updatedAt).toLocaleTimeString()) : null),
       item.vitals ? [news2Block(item.vitals.news2), vitalsGrid(item.vitals)] : h('p.muted.small', t('hospital.no_vitals')))],
@@ -107,8 +113,18 @@ export function mount(main, ctx) {
     renderDetail();
   }
 
+  const phases = new Map(cases.map(item => [item.id, phaseOf(item)]));
   const offCases = on('cases', next => {
     const before = new Set(cases.map(item => item.id));
+    for (const item of next) {
+      const phase = phaseOf(item);
+      if (phase === 'transporting' && phases.get(item.id) !== 'transporting' && phases.has(item.id)) {
+        toast(t('hospital.transport_toast', { min: item.hospitalEtaMinutes?.minutes ?? '—' }), 'error', 8000);
+        try { navigator.vibrate?.([300, 120, 300]); } catch { /* optional */ }
+        selectedId = item.id;
+      }
+      phases.set(item.id, phase);
+    }
     const announce = primed;
     primed = true;
     cases = next;

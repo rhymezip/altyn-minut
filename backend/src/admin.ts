@@ -1,3 +1,4 @@
+import { ratings } from './rating.js';
 import { randomBytes, scrypt as scryptCallback, timingSafeEqual } from 'node:crypto';
 import type { PoolClient, QueryResultRow } from 'pg';
 import { localDate } from './geo.js';
@@ -337,7 +338,9 @@ export class Admin {
     const row = await this.first<{ lat: number; lng: number; available: boolean; verified: boolean; cert_expires: string; kind: string | null }>(
       'SELECT lat, lng, available, verified, cert_expires, kind FROM volunteers WHERE actor_id = $1', actor.id);
     const today = localDate(this.clock());
+    const rating = (await ratings(this.db, this.lang)).find(item => item.id === actor.id);
     return {
+      ...(rating ? { rating } : {}),
       id: actor.id, location: { lat: row!.lat, lng: row!.lng }, available: row!.available, verified: row!.verified,
       certExpires: row!.cert_expires, certValid: row!.cert_expires >= today, kind: row!.kind,
       alertable: row!.available && row!.verified && row!.cert_expires >= today,
@@ -421,9 +424,12 @@ export class Admin {
       FROM volunteers v JOIN actors act ON act.id = v.actor_id
       LEFT JOIN assignments a ON a.actor_id = v.actor_id AND a.active
     `);
+    const scores = new Map((await ratings(this.db, this.lang)).map(item => [item.id, item]));
     const volunteers = rows
-      .sort((a, b) => a.actor_id.localeCompare(b.actor_id, 'en', { numeric: true }))
+      .sort((a, b) => (scores.get(a.actor_id)?.rank ?? 1e9) - (scores.get(b.actor_id)?.rank ?? 1e9)
+        || a.actor_id.localeCompare(b.actor_id, 'en', { numeric: true }))
       .map(row => {
+        const score = scores.get(row.actor_id);
         const certValid = row.cert_expires >= today;
         const state = row.case_id ? 'on_case'
           : row.disabled ? 'disabled'
@@ -436,6 +442,8 @@ export class Admin {
           stateLabel: t(`volunteer.state.${state}`, {}, this.lang),
           ...(row.case_id ? { caseId: row.case_id, assignment: row.role } : {}),
           stats: { accepted: Number(row.accepted), completed: Number(row.completed) },
+          name: score?.name ?? row.actor_id,
+          ...(score ? { rating: { points: score.points, missions: score.missions, stars: score.stars, level: score.level, rank: score.rank } } : {}),
         };
       });
     const count = (state: string) => volunteers.filter(item => item.state === state).length;

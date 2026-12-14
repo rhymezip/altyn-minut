@@ -145,7 +145,7 @@ async function demoScript({ get, post, create }, round) {
 
   // Who sees what, with every feature present on the same case.
   const volunteerView = (await get(first, path)).data;
-  const volunteerKeys = ['id', 'status', 'priority', 'createdAt', 'updatedAt', 'category', 'location', 'volunteer', 'responders'];
+  const volunteerKeys = ['id', 'status', 'priority', 'createdAt', 'updatedAt', 'phase', 'category', 'location', 'volunteer', 'responders'];
   keysWithin(volunteerView, volunteerKeys, 'volunteer');
   assert.equal(volunteerView.volunteer.assignment, 'cpr');
   assert.deepEqual(volunteerView.responders.map(item => item.markerId), ['cpr-1'], 'a volunteer sees only its own marker');
@@ -156,7 +156,7 @@ async function demoScript({ get, post, create }, round) {
   assert.ok(!JSON.stringify(volunteerView).includes('Mergen'));
 
   const driverView = (await get('driver-1', path)).data;
-  keysWithin(driverView, ['id', 'status', 'priority', 'createdAt', 'updatedAt', 'brigadeId', 'crewStatus', 'location', 'responders', 'destination'], 'driver');
+  keysWithin(driverView, ['id', 'status', 'priority', 'createdAt', 'updatedAt', 'brigadeId', 'crewStatus', 'phase', 'location', 'responders', 'destination'], 'driver');
   assert.deepEqual(driverView.responders.map(item => item.responder), ['ambulance']);
 
   assert.equal(hospitalView.location, undefined);
@@ -173,7 +173,7 @@ async function demoScript({ get, post, create }, round) {
   }
   assert.deepEqual(patientView.volunteerSupport.count, 2);
   assert.ok(patientView.responders.length >= 3);
-  const markerKeys = ['arrived', 'bearing', 'estimate', 'etaMinutes', 'etaSeconds', 'label', 'labelCode', 'labelParams', 'lat', 'lng',
+  const markerKeys = ['arrived', 'bearing', 'estimate', 'etaMinutes', 'etaSeconds', 'heading', 'label', 'labelCode', 'labelParams', 'lat', 'lng',
     'markerId', 'remainingM', 'responder', 'route'];
   for (const item of patientView.responders) assert.deepEqual(Object.keys(item).sort(), markerKeys);
   const patientRaw = JSON.stringify(patientView);

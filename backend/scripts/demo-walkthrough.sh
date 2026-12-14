@@ -117,7 +117,7 @@ check 'd.volunteer.assignment === "aed" && d.responders[0].route.length === 3' "
 api GET "${C}" "$(tok "${P}")"; expect_status 200
 check 'd.volunteerSupport.count === 2 && !/volunteer-\d/.test(JSON.stringify(d))' "näsagyň ekrany: «$(field 'd.volunteerSupport.text')» (kimlik ýok)"
 
-step '5. Dispetçer: teklip edilýän brigada → bir basyşda tassyklamak'
+step '5. Dispetçer: teklip edilýän topar → bir basyşda tassyklamak'
 api GET "${C}/recommendation" "$(tok "${D}")"; expect_status 200
 check "d.options[0].brigadeId === '${BRIGADE}' && d.options[0].profileMatch && d.estimate" "teklip: $(field 'd.options[0].reason')"
 BRIGADE_LABEL=$(field 'd.options[0].label')
@@ -214,7 +214,7 @@ check 'd.debrief.wellbeing === "ok"' 'meýletinçiniň ýagdaýy bellenildi'
 
 step 'Karta gatlaklary we hasabat'
 api GET /api/map/layers "$(tok "${D}")"; expect_status 200
-check 'd.brigades.every(b => b.availability === "free") && d.volunteers.every(v => !/volunteer-\d/.test(v.markerId))' "dispetçer kartasy: $(field 'd.brigades.length') brigada, $(field 'd.hospitals.length') hassahana, $(field 'd.aeds.length') AED, $(field 'd.volunteers.length') meýletinçi (kimliksiz)"
+check 'd.brigades.every(b => b.availability === "free") && d.volunteers.every(v => !/volunteer-\d/.test(v.markerId))' "dispetçer kartasy: $(field 'd.brigades.length') topar, $(field 'd.hospitals.length') hassahana, $(field 'd.aeds.length') AED, $(field 'd.volunteers.length') meýletinçi (kimliksiz)"
 api GET /api/map/layers "$(tok "${V2}")"; expect_status 200
 check 'd.aeds.length > 0 && d.brigades.length === 0 && d.volunteers.length === 0' 'meýletinçi kartasy: diňe AED nokatlary'
 say '12. CPR türgenleşik tertibi diňe frontend ekranydyr (backend gerek däl).'

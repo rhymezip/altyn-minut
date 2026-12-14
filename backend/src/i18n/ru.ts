@@ -282,4 +282,9 @@ export const ru: Dictionary = {
   'auth.code_sent': 'Код выведен в терминал сервера (локальное демо: без SMS).',
   'error.register_role': 'Через форму по телефону регистрируются только волонтёры.',
   'error.phone_not_volunteer': 'Этот номер привязан к учётной записи, которая не является волонтёром.',
+  'rating.level.1': 'Новичок',
+  'rating.level.2': 'Активный',
+  'rating.level.3': 'Опытный',
+  'rating.level.4': 'Надёжный',
+  'rating.level.5': 'Золотое сердце',
 };

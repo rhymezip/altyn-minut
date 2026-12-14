@@ -3343,6 +3343,69 @@
             "$ref": "#/components/responses/Error500"
           }
         }
+      },
+      "get": {
+        "summary": "Gönüllünün kendi durumu ve reytingi",
+        "tags": [],
+        "responses": {
+          "200": {
+            "description": "Güncel durum.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VolunteerSelf"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Error403"
+          }
+        },
+        "operationId": "getOwnVolunteer"
+      }
+    },
+    "/api/volunteers/leaderboard": {
+      "get": {
+        "summary": "Gönüllü reyting tablosu (ilk 10 ve kendi satırı)",
+        "description": "Gönüllü, dispeçer, admin ve super admin. Başkalarının kimliği gösterilmez, yalnız adı.",
+        "responses": {
+          "200": {
+            "description": "Tablo.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "total": {
+                      "type": "integer"
+                    },
+                    "points": {
+                      "type": "object"
+                    },
+                    "entries": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/VolunteerRating"
+                      }
+                    },
+                    "me": {
+                      "$ref": "#/components/schemas/VolunteerRating"
+                    }
+                  },
+                  "required": [
+                    "total",
+                    "entries"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Rol yetkisiz."
+          }
+        },
+        "operationId": "volunteerLeaderboard"
       }
     }
   },
@@ -4278,6 +4341,11 @@
                 "enum": [
                   true
                 ]
+              },
+              "seconds": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Hastane yolundayken canlı kalan saniye (yol ağı üzerinden)."
               }
             },
             "additionalProperties": false
@@ -4396,6 +4464,18 @@
                 ]
               }
             }
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "received",
+              "en_route",
+              "on_scene",
+              "transporting",
+              "closed",
+              "cancelled"
+            ],
+            "description": "Her ekranın gösterdiği tek ilerleme çizgisi: kabul edildi, ekip yolda, yerinde, hastane yolunda, kapandı (veya iptal)."
           }
         },
         "required": [
@@ -4633,8 +4713,10 @@
         "enum": [
           "en_route",
           "arrived",
+          "transporting",
           "handover"
-        ]
+        ],
+        "description": "Ýolda → ýerinde → hassahana ýolunda (hasta araçta) → tabşyryldy. `handover` çağrıyı otomatik kapatır; `transporting` ön bildirim yoksa önerilen hastaneye otomatik ön bildirim yapar."
       },
       "Wellbeing": {
         "type": "string",
@@ -6645,7 +6727,8 @@
           "etaSeconds",
           "etaMinutes",
           "arrived",
-          "bearing"
+          "bearing",
+          "heading"
         ],
         "properties": {
           "responder": {
@@ -6725,6 +6808,14 @@
             "minimum": 0,
             "maximum": 359,
             "description": "Sonraki ara noktaya yön (0 = kuzey). Varınca null."
+          },
+          "heading": {
+            "type": "string",
+            "enum": [
+              "patient",
+              "hospital"
+            ],
+            "description": "Hastane yolunda (transporting) birincil ekip hastaneye gider."
           }
         }
       },
@@ -8109,8 +8200,67 @@
           "alertable": {
             "type": "boolean",
             "description": "Bir sonraki çağrıda davet edilebilir mi (müsait, doğrulanmış, sertifika geçerli)."
+          },
+          "rating": {
+            "$ref": "#/components/schemas/VolunteerRating"
           }
         }
+      },
+      "VolunteerRating": {
+        "type": "object",
+        "description": "Gönüllü reytingi: ulaşılan her çağrı 10, YÝR başlatma +5, AED getirme +10 puan; demo gönüllülerin sentetik geçmişi dahil.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "points": {
+            "type": "integer"
+          },
+          "missions": {
+            "type": "integer"
+          },
+          "cprStarts": {
+            "type": "integer"
+          },
+          "aedDeliveries": {
+            "type": "integer"
+          },
+          "stars": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5
+          },
+          "level": {
+            "type": "string"
+          },
+          "levelCode": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nextStarAt": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "me": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name",
+          "points",
+          "missions",
+          "stars",
+          "level",
+          "rank"
+        ]
       }
     },
     "responses": {

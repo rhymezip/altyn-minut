@@ -8,6 +8,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT m
 const app = await createApp({
   databaseUrl: process.env.DATABASE_URL ?? DEFAULT_DATABASE_URL,
   origins: process.env.CORS_ORIGIN?.split(',').map(origin => origin.trim()).filter(Boolean),
+  roads: process.env.ROADS !== '0',
 });
 app.server.on('error', error => {
   console.error(error.message);

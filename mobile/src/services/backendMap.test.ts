@@ -73,8 +73,11 @@ test('patient status follows the backend stages', () => {
   assert.equal(s({ status: 'open' }), 'received');
   assert.equal(s({ status: 'dispatched' }), 'dispatched');
   assert.equal(s({ status: 'dispatched', crewStatus: 'arrived' }), 'on_scene');
-  assert.equal(s({ status: 'pre_alerted' }), 'transporting');
-  assert.equal(s({ status: 'ready' }), 'transporting');
+  // A pre-alert while the crew is still driving does not mean the patient left.
+  assert.equal(s({ status: 'pre_alerted', crewStatus: 'en_route' }), 'dispatched');
+  assert.equal(s({ status: 'pre_alerted', crewStatus: 'arrived' }), 'on_scene');
+  assert.equal(s({ status: 'ready', crewStatus: 'transporting' }), 'transporting');
+  assert.equal(s({ status: 'dispatched', phase: 'transporting' }), 'transporting');
   assert.equal(s({ status: 'closed' }), 'closed');
   assert.equal(s({ status: 'closed', cancelled: true }), 'cancelled');
 });
@@ -166,7 +169,8 @@ test('AED runner mission walks to the AED, then the patient', () => {
 test('volunteer is released when covered, when the crew takes over and when the call closes', () => {
   const assigned = { state: 'assigned' as const, assignment: 'cpr' as const, events: [] };
   assert.deepEqual(volunteerUpdate({ ...base, volunteer: { state: 'released' } }, { firstSeenAt: 0 }), { kind: 'released', reason: 'covered' });
-  assert.deepEqual(volunteerUpdate({ ...base, status: 'pre_alerted', location: STAGE, volunteer: assigned }, { firstSeenAt: 0 }), { kind: 'released', reason: 'brigade_arrived' });
+  assert.deepEqual(volunteerUpdate({ ...base, status: 'pre_alerted', crewStatus: 'arrived', location: STAGE, volunteer: assigned }, { firstSeenAt: 0 }), { kind: 'released', reason: 'brigade_arrived' });
+  assert.deepEqual(volunteerUpdate({ ...base, status: 'dispatched', phase: 'on_scene', location: STAGE, volunteer: assigned }, { firstSeenAt: 0 }), { kind: 'released', reason: 'brigade_arrived' });
   assert.deepEqual(volunteerUpdate({ ...base, status: 'closed', volunteer: assigned }, { firstSeenAt: 0 }), { kind: 'released', reason: 'closed' });
 });
 

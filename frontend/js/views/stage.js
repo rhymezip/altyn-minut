@@ -3,6 +3,7 @@ import { clear, duration, h, since } from '../dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { createMap, drawCase } from '../map.js';
+import { phaseOf } from '../components.js';
 
 /**
  * Projector view for the live demo: a full-screen map and a "race board" where the volunteers and the ambulance
@@ -44,7 +45,7 @@ export function mount(main, ctx) {
   }
 
   function raceRow(marker, item) {
-    const key = `${item.id}:${marker.markerId}`;
+    const key = `${item.id}:${marker.markerId}:${marker.heading}`;
     const max = Math.max(longest.get(key) ?? 0, marker.remainingM, 1);
     longest.set(key, max);
     const progress = marker.arrived ? 100 : Math.max(2, Math.round((1 - marker.remainingM / max) * 100));
@@ -62,16 +63,17 @@ export function mount(main, ctx) {
   }
 
   function steps(item) {
-    const reached = {
-      call: true,
-      volunteers: (item.volunteers?.length ?? 0) > 0,
-      dispatch: item.status !== 'open',
-      cpr: Boolean(cprAt(item)),
-      aed: Boolean(aedAt(item)),
-      hospital: item.status === 'ready' || item.status === 'closed',
-      closed: item.status === 'closed',
-    };
-    return h('div.stage-steps', Object.entries(reached).map(([key, done]) => h(`div.stage-step${done ? '.done' : ''}`, h('span.dot'), t(`stage.step.${key}`))));
+    const phase = phaseOf(item);
+    const after = step => ['on_scene', 'transporting', 'closed'].indexOf(phase) >= ['on_scene', 'transporting', 'closed'].indexOf(step);
+    const reached = [
+      ['stage.step.call', true],
+      ['stage.step.cpr', Boolean(cprAt(item))],
+      ['stage.step.aed', Boolean(aedAt(item))],
+      ['phase.on_scene', after('on_scene')],
+      ['phase.transporting', after('transporting')],
+      ['phase.closed', phase === 'closed'],
+    ];
+    return h('div.stage-steps', reached.map(([key, done]) => h(`div.stage-step${done ? '.done' : ''}`, h('span.dot'), t(key))));
   }
 
   function golden(item) {
@@ -115,7 +117,7 @@ export function mount(main, ctx) {
       h('div.stage-head',
         h(`span.stage-priority.${item.priority}`, t(`priority.${item.priority}`)),
         h('div.stage-title', t(`category.${item.category}`), item.suspectedArrest ? h('span.stage-tag', t('badge.arrest')) : null),
-        item.status === 'closed' ? h('div.stage-timer.closed', t('status.closed'))
+        item.status === 'closed' ? h('div.stage-timer.closed', t(`phase.${phaseOf(item)}`))
           : h('div.stage-timer', h('small', t('stage.since_call')), h('span', { dataset: { since: item.createdAt } }, since(item.createdAt)))),
       golden(item),
       markers.length ? h('div.race-list', markers.map(marker => raceRow(marker, item)))
@@ -124,7 +126,8 @@ export function mount(main, ctx) {
         item.vitals?.news2?.applicable ? h(`div.stage-news2.${item.vitals.news2.risk}`, h('strong', `NEWS2 ${item.vitals.news2.total}`), h('span', item.vitals.news2.riskLabel)) : null,
         item.hospitalId ? h(`div.stage-hospital${item.status === 'ready' || item.status === 'closed' ? '.ready' : ''}`,
           icon(item.status === 'ready' || item.status === 'closed' ? 'circle-check' : 'hospital', { size: 20 }),
-          item.status === 'ready' || item.status === 'closed' ? t('hospital.ready_done') : t('stage.hospital_alerted')) : null),
+          phaseOf(item) === 'transporting' ? t('hospital.transport_title')
+            : item.status === 'ready' || item.status === 'closed' ? t('hospital.ready_done') : t('stage.hospital_alerted')) : null),
       steps(item),
       h('div.stage-foot', t('label.simulation'), ' · ', t('label.decision_support')));
   }

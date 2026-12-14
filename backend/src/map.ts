@@ -1,12 +1,14 @@
-import { bearingDegrees, haversineKm } from './geo.js';
+import { ambulanceKmhFor, bearingDegrees, haversineKm } from './geo.js';
 import { t, type Lang, type MessageKey, type Params } from './i18n/index.js';
 import type { Point, Priority } from './model.js';
+import { remainingRoute, travel, type Route } from './roads.js';
 import { ambulanceKmh, volunteerKmh } from './simulation.js';
 
 /**
  * Map geometry for the Leaflet frontend. Pure functions only: the case projection gathers the facts, this module
- * turns them into markers. Routes are straight segments and every ETA is an estimate (concept: "Always labelled
- * estimate"); the speeds are the simulator's, so a simulated marker reaches the patient when its ETA reaches 0.
+ * turns them into markers. Routes follow the street network when the road graph is loaded (straight segments
+ * otherwise) and every ETA is an estimate (concept: "Always labelled estimate"); the speeds are the simulator's, so
+ * a simulated marker reaches its target when its ETA reaches 0.
  */
 
 /** Leaflet order: [lat, lng]. */
@@ -24,8 +26,12 @@ export interface ResponderFacts {
   /** AED runner only: the AED to collect, until `aed_picked` is reported. */
   aed?: Point;
   aedPicked?: boolean;
-  /** The responder (or the primary crew) has reported arrival: crew `arrived`/`handover`, volunteer `arrived`/`aed_arrived`. */
+  /** The responder (or the primary crew) has reported arrival: crew `arrived`, volunteer `arrived`/`aed_arrived`. */
   reportedArrival: boolean;
+  /** Where it is heading when not the patient: the hospital, for the primary crew while transporting. */
+  target?: Point;
+  /** Stable key (case id + responder) so a moving marker keeps its computed route between updates. */
+  routeKey?: string;
 }
 
 export interface ResponderMarker {
@@ -37,7 +43,7 @@ export interface ResponderMarker {
   label: string;
   labelCode: MessageKey;
   labelParams: Params;
-  /** Remaining straight-line waypoints, current position first; AED runners go via the AED until it is collected. Empty once arrived. */
+  /** Remaining waypoints along the streets (straight without a road graph), current position first; AED runners go via the AED until it is collected. Empty once arrived. */
   route: LatLng[];
   estimate: true;
   /** Remaining route length in metres, rounded to 10 m. */
@@ -49,15 +55,37 @@ export interface ResponderMarker {
   arrived: boolean;
   /** Heading towards the next waypoint in whole degrees (0 = north); null once arrived. */
   bearing: number | null;
+  /** `hospital` while the crew takes the patient to hospital; otherwise the patient. */
+  heading: 'patient' | 'hospital';
 }
 
 const COORDINATE_PLACES = 6;
 const round = (value: number, places: number) => Math.round(value * 10 ** places) / 10 ** places;
 export const latLng = (point: Point): LatLng => [round(point.lat, COORDINATE_PLACES), round(point.lng, COORDINATE_PLACES)];
 
-/** Straight-line km/h of a responder; the ambulance speed matches the 45/35 km/h road-factor ETA rule. */
-export function responderKmh(kind: ResponderKind, priority: Priority): number {
-  return kind === 'ambulance' || kind === 'ambulance2' ? ambulanceKmh(priority) : volunteerKmh;
+/**
+ * Speed along a route: 45/35 km/h on the street network; on a straight line the ambulance speed is divided by the
+ * 1.35 road factor so the time matches the ETA rule. Volunteers walk 7 km/h either way.
+ */
+export function responderKmh(kind: ResponderKind, priority: Priority, road = false): number {
+  if (kind === 'ambulance' || kind === 'ambulance2') return road ? ambulanceKmhFor(priority) : ambulanceKmh(priority);
+  return volunteerKmh;
+}
+
+export const modeOf = (kind: ResponderKind) => (kind === 'ambulance' || kind === 'ambulance2' ? 'car' as const : 'foot' as const);
+
+/** Remaining route of a responder to its target, via the AED while an AED runner has not collected it. */
+export function responderRoute(kind: ResponderKind, position: Point, target: Point, via: Point | undefined, key?: string): Route {
+  const mode = modeOf(kind);
+  const first = key ? remainingRoute(key, position, via ?? target, mode) : travel(position, via ?? target, mode);
+  if (!via) return first;
+  const second = travel(via, target, mode);
+  return { points: [...first.points, ...second.points.slice(1)], km: first.km + second.km, road: first.road && second.road };
+}
+
+/** Seconds a route takes at the responder's speed. */
+export function routeSeconds(kind: ResponderKind, route: Route, priority: Priority): number {
+  return route.km / responderKmh(kind, priority, route.road) * 3600;
 }
 
 function labelOf(facts: ResponderFacts): { labelCode: MessageKey; labelParams: Params } {
@@ -67,13 +95,14 @@ function labelOf(facts: ResponderFacts): { labelCode: MessageKey; labelParams: P
 }
 
 export function plotResponder(facts: ResponderFacts, patient: Point, priority: Priority, lang: Lang): ResponderMarker {
+  const target = facts.target ?? patient;
   const viaAed = facts.kind === 'aed' && facts.aed !== undefined && !facts.aedPicked;
-  const nearPatient = haversineKm(facts.position, patient) * 1000 <= ARRIVAL_RADIUS_M;
-  const arrived = facts.reportedArrival || (nearPatient && !viaAed);
-  const waypoints = arrived ? [] : [facts.position, ...(viaAed ? [facts.aed as Point] : []), patient];
-  let km = 0;
-  for (let index = 1; index < waypoints.length; index++) km += haversineKm(waypoints[index - 1], waypoints[index]);
-  const etaSeconds = arrived ? 0 : Math.ceil(km / responderKmh(facts.kind, priority) * 3600);
+  const nearTarget = haversineKm(facts.position, target) * 1000 <= ARRIVAL_RADIUS_M;
+  const arrived = facts.target ? nearTarget : facts.reportedArrival || (nearTarget && !viaAed);
+  const route = arrived ? undefined : responderRoute(facts.kind, facts.position, target, viaAed ? facts.aed : undefined, facts.routeKey);
+  const waypoints = route?.points ?? [];
+  const km = route?.km ?? 0;
+  const etaSeconds = route ? Math.ceil(routeSeconds(facts.kind, route, priority)) : 0;
   const { labelCode, labelParams } = labelOf(facts);
   return {
     responder: facts.kind, lat: facts.position.lat, lng: facts.position.lng,
@@ -82,6 +111,7 @@ export function plotResponder(facts: ResponderFacts, patient: Point, priority: P
     route: waypoints.map(latLng), estimate: true,
     remainingM: Math.round(km * 100) * 10, etaSeconds, etaMinutes: arrived ? 0 : Math.max(1, Math.round(etaSeconds / 60)),
     arrived, bearing: arrived ? null : bearingDegrees(facts.position, waypoints[1]),
+    heading: facts.target ? 'hospital' : 'patient',
   };
 }
 

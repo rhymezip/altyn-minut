@@ -218,3 +218,13 @@ Backend hazır; bu bölüm mobil uygulamanın gönüllü kayıt ekranında yapı
 5. **Hatalar.** `401 error.code_invalid` (yanlış/süresi dolmuş kod), `429 error.code_attempts` / `error.code_rate`, `409 error.phone_not_volunteer` (numara hasta veya personel hesabına bağlı), `400` (form alanı). Metinler istek diline göre çevrilmiş gelir (`error.message`).
 
 `volunteer-1` / `volunteer-2` + PIN ile giriş aynen çalışmaya devam eder; sahnede yedek olarak kalabilir.
+
+## 15 Aralık: mobilde yapılan değişiklikler (bilgi için)
+
+Çıkış günü için mobilde küçük ve test edilmiş değişiklikler yapıldı (`npm run typecheck` ve `npm test` temiz):
+
+- `services/backendMap.ts`: hasta ekranı durumu artık ekibin ilerlemesinden (`phase`) gelir. Hastaneye ön bildirim, ekip daha yoldayken "hastaneye götürülüyor" göstermez. Teslimde çağrı kapanır, bitiş ekranı açılır. Gönüllü, ekip yerine varınca serbest bırakılır.
+- `app/patient/triage.tsx`: **"Soraglary geç — derrew çagyr"** butonu; cevaplanmayan sorular "bilmiyorum" sayılır.
+- `app/patient/offline.tsx`: **"SMS + jaň"** simülasyonu (SMS gidiyor → 03 aranıyor → "konuşabiliyor musunuz?"). Çağrı `sms_fallback` kanalıyla oluşur, takip ekranı açılır. Gerçek SMS butonu ikincil olarak duruyor.
+- `components/RatingCard.tsx` ve `app/volunteer/index.tsx`: gönüllü kendi reytingini (puan, yıldız, sıra) ve ilk 5'i görür (`GET /api/volunteers/leaderboard`).
+- Türkmence metinlerde "Brigada" yerine "Topar".

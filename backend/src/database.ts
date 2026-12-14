@@ -210,6 +210,17 @@ const migrations = [
     ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS kind TEXT
       CHECK (kind IN ('student','nurse','doctor','village_health_worker'));
   `,
+  // Crew takes the patient to hospital: on scene -> transporting -> handover (handover closes the case).
+  `
+    ALTER TABLE cases DROP CONSTRAINT IF EXISTS cases_crew_status_check;
+    ALTER TABLE cases ADD CONSTRAINT cases_crew_status_check
+      CHECK (crew_status IN ('en_route','arrived','transporting','handover'));
+  `,
+  // Volunteer rating: a synthetic past for the demo volunteers (live missions are counted from the cases).
+  `
+    ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS past_points INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE volunteers ADD COLUMN IF NOT EXISTS past_missions INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /** Idempotent fixture upsert: changed fixtures reach existing databases. */
@@ -219,6 +230,7 @@ export async function seedFixtures(client: PoolClient) {
     await client.query(`
       INSERT INTO actors (id, role, display_name, disabled, fixture) VALUES ($1, $2, $3, $4, TRUE)
       ON CONFLICT (id) DO UPDATE SET role = excluded.role, fixture = TRUE,
+        display_name = COALESCE(actors.display_name, excluded.display_name),
         disabled = actors.disabled OR excluded.disabled
     `, [actor.id, actor.role, actor.displayName ?? null, actor.disabled ?? false]);
   }
@@ -234,10 +246,13 @@ export async function seedFixtures(client: PoolClient) {
   }
   for (const volunteer of volunteerFixtures) {
     await client.query(`
-      INSERT INTO volunteers (actor_id, lat, lng, verified, cert_expires) VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO volunteers (actor_id, lat, lng, verified, cert_expires, past_points, past_missions)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
       ON CONFLICT (actor_id) DO UPDATE SET lat = excluded.lat, lng = excluded.lng,
-        verified = excluded.verified, cert_expires = excluded.cert_expires
-    `, [volunteer.id, volunteer.lat, volunteer.lng, volunteer.verified, volunteer.certExpires]);
+        verified = excluded.verified, cert_expires = excluded.cert_expires,
+        past_points = excluded.past_points, past_missions = excluded.past_missions
+    `, [volunteer.id, volunteer.lat, volunteer.lng, volunteer.verified, volunteer.certExpires,
+      volunteer.pastPoints ?? 0, volunteer.pastMissions ?? 0]);
   }
   // Runtime capability toggles live in hospital_state and are never overwritten here.
   for (const hospital of hospitals) {

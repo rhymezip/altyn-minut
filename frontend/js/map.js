@@ -209,8 +209,16 @@ export function drawCase(view, item, { aeds = [], hospitals = [], focus = false 
     });
     ids.push(responder.markerId);
     if (!responder.arrived && responder.route?.length > 1) {
-      view.route('routes', responder.markerId, responder.route, { color: ROUTE_COLOR[responder.responder] ?? ROUTE_COLOR.cpr, dashArray: '8 8' });
+      const vehicle = responder.responder.startsWith('ambulance');
+      view.route('routes', responder.markerId, responder.route, {
+        color: responder.heading === 'hospital' ? '#2563EB' : ROUTE_COLOR[responder.responder] ?? ROUTE_COLOR.cpr,
+        dashArray: vehicle ? null : '6 8', weight: vehicle ? 5 : 4, opacity: vehicle ? 0.8 : 0.9,
+      });
       routeIds.push(responder.markerId);
+      if (responder.heading === 'hospital') {
+        view.marker('case', 'destination', responder.route[responder.route.length - 1], { kind: 'hospital' });
+        ids.push('destination');
+      }
     }
   }
   view.keepOnly('case', ids);
@@ -223,5 +231,10 @@ export function drawCase(view, item, { aeds = [], hospitals = [], focus = false 
     const at = hospital.location ?? (hospital.position ? { lat: hospital.position[0], lng: hospital.position[1] } : null);
     if (at) view.marker('hospitals', hospital.id, [at.lat, at.lng], { kind: 'hospital', label: hospital.label });
   }
-  if (focus) view.fit([patient, ...(item.responders ?? []).map(entry => [entry.lat, entry.lng])]);
+  if (focus) {
+    // On the way to hospital the scene no longer matters: frame the ambulance and the hospital.
+    const transport = (item.responders ?? []).find(entry => entry.heading === 'hospital' && entry.route?.length > 1);
+    view.fit(transport ? [[transport.lat, transport.lng], transport.route[transport.route.length - 1]]
+      : [patient, ...(item.responders ?? []).map(entry => [entry.lat, entry.lng])]);
+  }
 }

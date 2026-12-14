@@ -41,6 +41,12 @@ export class Simulator {
     }, this.tickMs).unref();
   }
 
+  /** Starts a finished run again at its speed (e.g. the crew leaves for hospital). No-op without a run. */
+  resume(id: string) {
+    const run = this.runs.get(id);
+    if (run && !run.running) this.start(id, run.speed);
+  }
+
   stop(id: string) {
     const run = this.runs.get(id);
     if (run) run.running = false;

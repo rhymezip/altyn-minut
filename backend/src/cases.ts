@@ -9,7 +9,8 @@ import {
   capabilityLabel, facilityLabel, localizeAed, localizeBrigade, localizeEntry, type LocalizedEntry,
 } from './localize.js';
 import { isOpenAt, localDate, localHour } from './geo.js';
-import { latLng, plotResponder, type LatLng, type ResponderKind, type ResponderMarker } from './map.js';
+import { latLng, plotResponder, responderRoute, routeSeconds, type LatLng, type ResponderKind, type ResponderMarker } from './map.js';
+import { forgetRoutes } from './roads.js';
 import { smsUri, type MedicalId } from './medicalId.js';
 import { presetsFor, renderPreset } from './presets.js';
 import {
@@ -82,6 +83,7 @@ export type SimulationView = SimulationInfo & { label: string; labelCode: Messag
 /** Rule 6.6 sentence attached to every recommendation. */
 type DecisionSupport = { decisionSupport: string; decisionSupportCode: MessageKey };
 export interface SimulationSnapshot {
+  caseId: string; hospital?: Point;
   patient: Point; priority: Priority; dispatched: boolean; crewStatus: CrewStatus | null; brigadeId: string | null;
   ambulances: SimAmbulance[]; volunteers: SimVolunteer[];
 }
@@ -159,6 +161,8 @@ export interface CaseView {
   worsenedAt?: string;
   createdOffline?: string;
   crewStatus?: CrewStatus;
+  /** received, en_route, on_scene, transporting, closed or cancelled: the one progress line every screen shows. */
+  phase?: Phase;
   cancelled?: boolean;
   cancelReason?: string;
   location?: Point;
@@ -179,7 +183,8 @@ export interface CaseView {
   debrief?: {
     thanks: string; thanksCode: MessageKey; wellbeing: Wellbeing | null; supportContact: string; supportContactCode: MessageKey;
   };
-  hospitalEtaMinutes?: { minutes: number; estimate: true };
+  /** Minutes (and, while transporting, live seconds) until the crew reaches the hospital. */
+  hospitalEtaMinutes?: { minutes: number; seconds?: number; estimate: true };
   readiness?: Readiness[];
   readinessLabels?: string[];
   vitals?: VitalsView;
@@ -228,6 +233,17 @@ const groupFor = (category: Category): PatientGroup => (
 /** Per-request context: response language, injectable clock (tests) and the simulator's in-memory info provider. */
 export interface CasesOptions {
   lang?: Lang; clock?: () => Date; simulation?: (id: string) => SimulationInfo | undefined;
+}
+
+/** One progress line for every screen: what is happening to the patient now. */
+export type Phase = 'received' | 'en_route' | 'on_scene' | 'transporting' | 'closed' | 'cancelled';
+export const phases: Phase[] = ['received', 'en_route', 'on_scene', 'transporting', 'closed'];
+
+export function phaseOf(row: { status: Status; cancelled_at: string | null; crew_status: CrewStatus | null; brigade_id: string | null }): Phase {
+  if (row.status === 'closed') return row.cancelled_at ? 'cancelled' : 'closed';
+  if (row.crew_status === 'transporting' || row.crew_status === 'handover') return 'transporting';
+  if (row.crew_status === 'arrived') return 'on_scene';
+  return row.brigade_id ? 'en_route' : 'received';
 }
 
 export class Cases {
@@ -409,7 +425,7 @@ export class Cases {
     const invitation = await this.first<InvitationRow>(
       'SELECT * FROM invitations WHERE case_id = $1 AND actor_id = $2', id, actor.id);
     if (!invitation || invitation.status === 'declined' || row.status === 'closed') notFound();
-    if (row.status === 'ready' || row.crew_status === 'handover') conflict('error.volunteers_released');
+    if (row.status === 'ready' || row.crew_status === 'transporting' || row.crew_status === 'handover') conflict('error.volunteers_released');
     if (invitation.status === 'released' || assignments.length >= MAX_ACCEPTED) {
       conflict('error.assignments_filled');
     }
@@ -555,10 +571,29 @@ export class Cases {
     if (row.crew_status && crewStatuses.indexOf(status) < crewStatuses.indexOf(row.crew_status)) {
       conflict('error.crew_status_order', { current: row.crew_status, next: status });
     }
+    if (status === 'transporting' && !row.hospital_id) await this.autoPreAlert(actor, row);
     await this.run('UPDATE cases SET crew_status = $1 WHERE id = $2', status, id);
-    if (status === 'handover') await this.releaseWaitingVolunteers(id);
+    if (status === 'transporting' || status === 'handover') await this.releaseWaitingVolunteers(id);
     await this.audit(actor, id, 'crew_status', { status });
+    if (status === 'handover') {
+      // The patient is with the hospital: the call is done, brigade and volunteers are free again.
+      await this.finish(id);
+      await this.audit(actor, id, 'close', { auto: 'handover' });
+    }
     return this.get(actor, id);
+  }
+
+  /** Leaving for hospital with no pre-alert yet: the recommended hospital is alerted, so it can still prepare. */
+  private async autoPreAlert(actor: Actor, row: CaseRow) {
+    if (row.lat === null || row.lng === null) return;
+    const best = recommendHospitals({
+      category: row.category, priority: row.priority, suspectedArrest: row.suspected_arrest,
+      location: { lat: row.lat, lng: row.lng }, hospitals: await this.hospitalList(),
+    }, this.lang).recommended;
+    if (!best) return;
+    await this.run("UPDATE cases SET hospital_id = $1, status = CASE WHEN status = 'dispatched' THEN 'pre_alerted' ELSE status END WHERE id = $2",
+      best.hospitalId, row.id);
+    await this.audit(actor, row.id, 'pre_alert', { hospitalId: best.hospitalId, auto: true });
   }
 
   async preAlert(actor: Actor, id: string, hospitalId: string): Promise<CaseView> {
@@ -591,7 +626,7 @@ export class Cases {
     if (actor.role !== 'dispatcher') forbidden();
     const row = await this.find(id);
     if (row.status === 'closed') conflict('error.already_closed');
-    if (row.status !== 'ready') conflict('error.close_state');
+    if (row.status !== 'ready' && row.crew_status !== 'arrived' && row.crew_status !== 'transporting') conflict('error.close_state');
     await this.finish(id);
     await this.audit(actor, id, 'close');
     return this.get(actor, id);
@@ -618,6 +653,7 @@ export class Cases {
     await this.run('DELETE FROM positions WHERE case_id = $1', id);
     await this.run('UPDATE assignments SET active = FALSE WHERE case_id = $1', id);
     await this.releaseWaitingVolunteers(id);
+    forgetRoutes(`${id}:`);
   }
 
   /** Invited volunteers who have not answered are thanked and released (case full, crew took over, or closed). */
@@ -895,7 +931,9 @@ export class Cases {
         events: events.filter(item => item.actor_id === assignment.actor_id).map(item => item.status),
       });
     }
+    const hospital = row.hospital_id ? (await this.hospitalList()).find(item => item.id === row.hospital_id) : undefined;
     return {
+      caseId: id, ...(hospital ? { hospital: hospital.location } : {}),
       patient: { lat: row.lat, lng: row.lng }, priority: row.priority, dispatched: row.brigade_id !== null,
       crewStatus: row.crew_status, brigadeId: row.brigade_id, ambulances, volunteers,
     };
@@ -1046,15 +1084,29 @@ export class Cases {
    * else the nearest brigade that is not busy on another open case.
    */
   private async ambulanceEtaMinutes(row: CaseRow, patient: Point): Promise<number> {
-    if (row.crew_status === 'arrived' || row.crew_status === 'handover') return 0;
+    if (row.crew_status) {
+      if (row.crew_status !== 'en_route') return 0;
+    }
     if (row.brigade_id) {
       const live = await this.first<Point>(
         "SELECT lat, lng FROM positions WHERE case_id = $1 AND responder = 'ambulance'", row.id);
-      const base = brigades.find(item => item.id === row.brigade_id)?.location;
+      const brigade = brigades.find(item => item.id === row.brigade_id);
+      const base = brigade?.location;
       return ambulanceEta([live ?? base].flatMap(item => item ? [item] : []), patient, row.priority);
     }
     const taken = await this.busyBrigades();
     return ambulanceEta(brigades.filter(item => !taken.has(item.id)).map(item => item.location), patient, row.priority);
+  }
+
+  /** Live time to hospital while the crew is transporting: along the same route the map shows. */
+  private async hospitalEta(row: CaseRow, hospital: Point): Promise<{ minutes: number; seconds: number } | undefined> {
+    if (row.crew_status !== 'transporting' || row.status === 'closed') return;
+    const ambulance = await this.first<Point>(
+      "SELECT lat, lng FROM positions WHERE case_id = $1 AND responder = 'ambulance'", row.id);
+    if (!ambulance) return;
+    const route = responderRoute('ambulance', { lat: ambulance.lat, lng: ambulance.lng }, hospital, undefined, `${row.id}:ambulance`);
+    const seconds = Math.ceil(routeSeconds('ambulance', route, row.priority));
+    return { minutes: Math.max(seconds > 0 ? 1 : 0, Math.round(seconds / 60)), seconds };
   }
 
   private async aedPlan(row: CaseRow, volunteer: Point) {
@@ -1130,6 +1182,7 @@ export class Cases {
       }
     }
 
+    view.phase = phaseOf(row);
     if (actor.role !== 'driver') view.category = row.category;
     if (['patient', 'dispatcher', 'medic'].includes(actor.role)) await this.projectClinical(actor, row, view);
     if (row.crew_status && ['patient', 'dispatcher', 'driver', 'medic'].includes(actor.role)) view.crewStatus = row.crew_status;
@@ -1139,9 +1192,10 @@ export class Cases {
         const hospital = (await this.hospitalList()).find(item => item.id === row.hospital_id);
         const from = row.lat !== null && row.lng !== null ? { lat: row.lat, lng: row.lng } : undefined;
         if (hospital) {
+          const eta = await this.hospitalEta(row, hospital.location);
           view.destination = {
             hospitalId: hospital.id, label: hospital.label, location: hospital.location, estimate: true,
-            ...(from ? { etaMinutes: Math.round(etaMinutes(from, hospital.location, row.priority)) } : {}),
+            ...(eta ? { etaMinutes: eta.minutes } : from ? { etaMinutes: Math.round(etaMinutes(from, hospital.location, row.priority)) } : {}),
           };
         }
       }
@@ -1183,11 +1237,19 @@ export class Cases {
     const events = await this.all<EventRow>('SELECT actor_id, status, at FROM volunteer_events WHERE case_id = $1', row.id);
     const aeds = await this.aedLocations();
     const crewArrived = row.crew_status === 'arrived' || row.crew_status === 'handover';
+    const hospital = row.crew_status === 'transporting' && row.hospital_id
+      ? (await this.hospitalList()).find(item => item.id === row.hospital_id)?.location : undefined;
     const markers = positions.map(item => {
       const [kind, actorId] = item.responder.split(':') as [ResponderKind, string | undefined];
       const position = { lat: item.lat, lng: item.lng };
+      const routeKey = `${row.id}:${item.responder}`;
+      if (kind === 'ambulance' && hospital) {
+        return plotResponder({ kind, position, reportedArrival: false, target: hospital, routeKey }, patient, row.priority, this.lang);
+      }
       if (kind === 'ambulance' || kind === 'ambulance2') {
-        return plotResponder({ kind, position, reportedArrival: kind === 'ambulance' && crewArrived }, patient, row.priority, this.lang);
+        // The second crew stays with the scene once the first has left with the patient.
+        const onScene = kind === 'ambulance' ? crewArrived : row.crew_status === 'transporting';
+        return plotResponder({ kind, position, reportedArrival: onScene, routeKey }, patient, row.priority, this.lang);
       }
       const index = assigned.findIndex(entry => entry.actor_id === actorId);
       const reported = new Set(events.filter(entry => entry.actor_id === actorId).map(entry => entry.status));
@@ -1195,7 +1257,7 @@ export class Cases {
       return plotResponder({
         kind, position, ...(index >= 0 ? { ordinal: index + 1 } : {}),
         ...(kind === 'aed' && aedId && aeds.has(aedId) ? { aed: aeds.get(aedId) } : {}),
-        aedPicked: reported.has('aed_picked'),
+        aedPicked: reported.has('aed_picked'), routeKey,
         reportedArrival: kind === 'aed' ? reported.has('aed_arrived') : reported.has('arrived') || reported.has('cpr_started'),
       }, patient, row.priority, this.lang);
     });
@@ -1349,7 +1411,8 @@ export class Cases {
       );
       const hospital = (await this.hospitalList()).find(item => item.id === row.hospital_id);
       if (ambulance && hospital) {
-        view.hospitalEtaMinutes = {
+        const live = await this.hospitalEta(row, hospital.location);
+        view.hospitalEtaMinutes = live ? { ...live, estimate: true } : {
           minutes: Math.round(etaMinutes(ambulance, hospital.location, row.priority)), estimate: true,
         };
       }

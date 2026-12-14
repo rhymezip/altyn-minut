@@ -1,9 +1,11 @@
 import { ambulanceKmhFor, haversineKm, ROAD_FACTOR, WALKING_KMH } from './geo.js';
 import type { Point, Priority } from './model.js';
+import { remainingRoute, travel, type Route, type TravelMode } from './roads.js';
 
 /**
- * Pure movement stepping for the demo simulator. Straight-line travel, never overshoots a waypoint,
- * snaps exactly onto it on arrival. Everything here is synthetic and labelled "simulation" in views.
+ * Movement stepping for the demo simulator. Movers follow their route (streets when the road graph is loaded,
+ * straight lines otherwise), never overshoot a waypoint and snap exactly onto it on arrival. Everything here is
+ * synthetic and labelled "simulation" in views.
  */
 export const MIN_SPEED = 1;
 export const MAX_SPEED = 20;
@@ -42,7 +44,11 @@ export interface SimVolunteer {
   actorId: string; role: 'cpr' | 'aed'; position: Point; aed?: Point; events: string[];
 }
 export interface SimInput {
+  /** Prefix of the route keys (the case id), shared with the map projection so both use the same line. */
+  caseId?: string;
   patient: Point;
+  /** The pre-alerted hospital; the primary crew drives there while `transporting`. */
+  hospital?: Point;
   priority: Priority;
   dispatched: boolean;
   crewStatus: string | null;
@@ -54,11 +60,18 @@ export interface SimInput {
 export interface SimOutput {
   moves: { responder: string; point: Point }[];
   volunteerStatuses: { actorId: string; status: string }[];
-  crewStatus?: 'en_route' | 'arrived';
+  crewStatus?: 'en_route' | 'arrived' | 'handover';
   finished: boolean;
 }
 
-const CREW_DONE = ['arrived', 'handover'];
+const ON_SCENE = ['arrived', 'handover'];
+
+/** Route from a mover's position; keyed per case and mover when a case id is given. */
+function routeFor(input: SimInput, mover: string, from: Point, to: Point, mode: TravelMode): Route {
+  return input.caseId ? remainingRoute(`${input.caseId}:${mover}`, from, to, mode) : travel(from, to, mode);
+}
+
+const kmhOn = (route: Route, roadKmh: number, straightKmh: number) => (route.road ? roadKmh : straightKmh);
 
 /** Stateless: the stage of each mover is derived from its position and its recorded status events. */
 export function computeTick(input: SimInput): SimOutput {
@@ -67,23 +80,31 @@ export function computeTick(input: SimInput): SimOutput {
   let movers = 0;
   let travelling = 0;
 
-  let primaryArrived = CREW_DONE.includes(input.crewStatus ?? '');
+  let primaryArrived = ON_SCENE.includes(input.crewStatus ?? '');
+  const transporting = input.crewStatus === 'transporting' && input.hospital !== undefined;
   const hasPrimary = input.ambulances.some(item => item.responder === 'ambulance');
   for (const ambulance of input.ambulances) {
     movers++;
     const isPrimary = ambulance.responder === 'ambulance';
     if (isPrimary && primaryArrived) continue;
-    const step = advance(ambulance.position, [input.patient], ambulanceKmh(input.priority) * hours);
+    if (isPrimary && input.crewStatus === 'transporting' && !transporting) continue;
+    // The secondary crew stays on scene once the primary crew has left with the patient.
+    if (!isPrimary && input.crewStatus === 'transporting') continue;
+    const target = isPrimary && transporting ? input.hospital as Point : input.patient;
+    const route = routeFor(input, ambulance.responder, ambulance.position, target, 'car');
+    const kmh = kmhOn(route, ambulanceKmhFor(input.priority), ambulanceKmh(input.priority));
+    const step = advance(ambulance.position, route.points.slice(1), kmh * hours);
     if (step.point.lat !== ambulance.position.lat || step.point.lng !== ambulance.position.lng) {
       out.moves.push({ responder: ambulance.responder, point: step.point });
     }
-    if (isPrimary && step.reached === 1) {
-      out.crewStatus = 'arrived';
+    const reached = step.remaining.length === 0;
+    if (isPrimary && reached) {
+      out.crewStatus = transporting ? 'handover' : 'arrived';
       primaryArrived = true;
     } else if (isPrimary && !input.crewStatus) {
       out.crewStatus = 'en_route';
     }
-    if (step.reached === 0) travelling++;
+    if (!reached) travelling++;
   }
   // A primary crew that is still on the way (or has no marker yet) keeps the case unfinished.
   if (!hasPrimary && input.dispatched) travelling++;
@@ -101,11 +122,15 @@ export function computeTick(input: SimInput): SimOutput {
     };
     post('en_route');
     const pickUp = volunteer.role === 'aed' && volunteer.aed !== undefined && !events.has('aed_picked');
-    const route = pickUp ? [volunteer.aed as Point, input.patient] : [input.patient];
+    const key = `${volunteer.role}:${volunteer.actorId}`;
+    const first = routeFor(input, key, volunteer.position, pickUp ? volunteer.aed as Point : input.patient, 'foot');
+    const route = pickUp ? [...first.points.slice(1), ...travel(volunteer.aed as Point, input.patient, 'foot').points.slice(1)]
+      : first.points.slice(1);
+    const aedIndex = first.points.length - 2; // index in `route` of the AED waypoint
     const step = advance(volunteer.position, route, volunteerKmh * hours);
-    out.moves.push({ responder: `${volunteer.role}:${volunteer.actorId}`, point: step.point });
+    out.moves.push({ responder: key, point: step.point });
     if (volunteer.role === 'aed') {
-      if (pickUp && step.reached >= 1) post('aed_picked');
+      if (pickUp && step.reached > aedIndex) post('aed_picked');
       if (step.remaining.length === 0) {
         post('aed_picked'); // no-op when already picked; keeps aed_arrived valid even without an AED point
         post('aed_arrived');

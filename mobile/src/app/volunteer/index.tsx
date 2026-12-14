@@ -3,6 +3,7 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { AccountForm } from '../../components/AccountForm';
+import { RatingCard } from '../../components/RatingCard';
 import { useService } from '../../components/ServiceBridge';
 import { effectiveServerUrl } from '../../config';
 import { serviceMode } from '../../services';
@@ -120,6 +121,8 @@ export default function VolunteerHome() {
           {t('vStats', { responses: v.stats.responses, minutes: v.stats.trainingMinutes })}
         </P>
       </Card>
+
+      {online && signedIn ? <RatingCard /> : null}
 
       <Card>
         <H size={16}>{t('badgesTitle')}</H>

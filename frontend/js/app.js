@@ -13,8 +13,8 @@ const CREW_ROLES = ['driver', 'medic'];
 const NAV = {
   dispatcher: ['calls'],
   hospital: ['hospital'],
-  admin: ['overview', 'calls', 'volunteers', 'analytics', 'prepositioning', 'audit'],
-  superadmin: ['overview', 'calls', 'volunteers', 'analytics', 'prepositioning', 'audit', 'accounts', 'settings'],
+  admin: ['overview', 'calls', 'volunteers'],
+  superadmin: ['overview', 'calls', 'volunteers', 'accounts', 'settings'],
 };
 const EXTRA_ROUTES = { dispatcher: ['stage'], admin: ['stage'], superadmin: ['stage'] };
 const ICONS = {
@@ -190,8 +190,6 @@ function renderLogin(notice) {
     notice ? h('div.notice.warn', icon('triangle-alert', { size: 18 }), h('span', notice)) : null,
     error,
     pinForm,
-    phoneForm,
-    h('div.row', { style: { justifyContent: 'center' } }, switchMode),
     h('p.fine', t('login.demo_hint')),
     h('p.fine', t('login.fine')))));
   pin.focus();

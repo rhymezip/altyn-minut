@@ -423,6 +423,11 @@ export class ApiService implements EmergencyService {
 
   // ---- volunteer ------------------------------------------------------------------------------------
 
+  /** Rating board with the signed-in volunteer's own line. */
+  leaderboard() {
+    return this.volunteerLink().request<import('./index').Leaderboard>('GET', '/api/volunteers/leaderboard');
+  }
+
   private volunteerLink() {
     this.volunteer ??= new ActorLink(this.cfg, this.cfg.volunteerActor, this.cfg.volunteerPin, (cases) => this.onVolunteerCases(cases), () => this.recompute());
     this.volunteer.startLive();

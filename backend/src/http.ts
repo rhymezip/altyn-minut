@@ -28,6 +28,8 @@ import { demoScenario } from './scenario.js';
 import { buildSmsCode, buildSmsHumanText, parseSmsCode } from './sms.js';
 import { gatewayConfig, gatewayStatus, parseInbound, sendSms, webhookAuthorized } from './smsGateway.js';
 import { triage } from './triage.js';
+import { RoadGraph, useRoads } from './roads.js';
+import { leaderboard } from './rating.js';
 
 const MAX_BODY_BYTES = 8 * 1024;
 const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
@@ -403,9 +405,16 @@ export async function createApp(options: {
   onLoginCode?: (phone: string, code: string) => void;
   /** Print codes and issued JWTs in this terminal. Default: on when stdout is a terminal (AUTH_TERMINAL_LOG). */
   terminalLog?: boolean;
+  /** Route on the offline street network (assets/roads.json.gz); off by default so tests use straight lines. */
+  roads?: boolean;
   /** Map tile cache: directory and upstream fetch (tests), or false to turn it off (TILE_CACHE=0). */
   tiles?: { dir?: string; fetch?: TileFetch } | false;
 }) {
+  if (options.roads !== undefined) {
+    const graph = options.roads ? RoadGraph.load() : undefined;
+    if (options.roads && !graph) console.warn('Road graph not found (assets/roads.json.gz): routes are straight lines.');
+    useRoads(graph);
+  }
   const db = new Database(options.databaseUrl);
   let secret: Buffer;
   try {
@@ -731,6 +740,16 @@ export async function createApp(options: {
       await handleAdmin(request, response, url, session, lang);
       return;
     }
+    if (method === 'GET' && pathname === '/api/volunteers/leaderboard') {
+      if (!['volunteer', 'dispatcher', 'admin', 'superadmin'].includes(actor.role)) throw apiError(403, 'FORBIDDEN', 'error.forbidden');
+      send(response, 200, await db.read(client => leaderboard(client, lang, actor.role === 'volunteer' ? actor.id : undefined)));
+      return;
+    }
+    if (method === 'GET' && pathname === '/api/volunteers/me') {
+      if (actor.role !== 'volunteer') throw apiError(403, 'FORBIDDEN', 'error.forbidden');
+      send(response, 200, await adminWrite(lang, admin => admin.updateOwnVolunteer(actor, {})));
+      return;
+    }
     if (method === 'POST' && pathname === '/api/volunteers/me') {
       const patch = parseVolunteerSelf(await body(request));
       await sessionFor(request);
@@ -943,6 +962,8 @@ export async function createApp(options: {
       void publishAll();
       return;
     }
+    // Leaving for hospital restarts a finished simulation, so the ambulance drives there on the map.
+    if (action === 'crew-status' && data.status === 'transporting') sim.resume(id);
     send(response, 200, result);
     void publishAll();
   }

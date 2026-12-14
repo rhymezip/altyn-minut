@@ -22,7 +22,15 @@ export interface EmergencyService {
   close(): void;
   /** Errors worth showing to the user (e.g. the backend refused a call). Optional. */
   onError?(listener: (e: string | undefined) => void): () => void;
+  /** Volunteer rating board (backend only). */
+  leaderboard?(): Promise<Leaderboard>;
 }
+
+export interface RatingEntry {
+  name: string; points: number; missions: number; stars: number; level: string; rank: number;
+  nextStarAt?: number | null; me?: boolean;
+}
+export interface Leaderboard { total: number; entries: RatingEntry[]; me?: RatingEntry }
 
 class LocalService implements EmergencyService {
   readonly kind = 'local' as const;

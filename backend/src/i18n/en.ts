@@ -293,6 +293,11 @@ export const en = {
   'auth.code_sent': 'The code was sent to the server terminal (local demo: no SMS).',
   'error.register_role': 'Only volunteers register through the phone form.',
   'error.phone_not_volunteer': 'This number belongs to an account that is not a volunteer.',
+  'rating.level.1': 'Newcomer',
+  'rating.level.2': 'Active',
+  'rating.level.3': 'Experienced',
+  'rating.level.4': 'Trusted',
+  'rating.level.5': 'Golden heart',
 } as const satisfies Record<string, string>;
 
 export type MessageKey = keyof typeof en;

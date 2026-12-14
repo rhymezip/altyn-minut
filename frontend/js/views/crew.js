@@ -1,7 +1,7 @@
 import { get, live, on, post, session } from '../api.js';
 import { connPill, langSwitch, logo, userMenu } from '../app.js';
 import {
-  cardHead, caseBadges, decisionSupport, historyEntries, ic, medicalIdCard, news2Block, priorityBadge, responderRows,
+  cardHead, caseBadges, decisionSupport, historyEntries, ic, medicalIdCard, news2Block, phaseOf, priorityBadge, responderRows,
   responderSignature, sortCases, vitalsGrid,
 } from '../components.js';
 import { busy, clear, duration, h, sections, since, toast } from '../dom.js';
@@ -12,9 +12,11 @@ import { createMap, drawCase } from '../map.js';
  * Ambulance crew on a phone. Driver: the call, the route and live ETA, one big status button and navigation links;
  * never clinical data. Medic: the same call with tabs for vitals/NEWS2, hospital choice and the demo history.
  */
-const STATUS_FLOW = ['en_route', 'arrived', 'handover'];
-const NEXT_LABEL = { null: 'crew.btn.go', en_route: 'crew.btn.arrive', arrived: 'crew.btn.handover' };
-const NEXT_ICON = { null: 'navigation', en_route: 'map-pin', arrived: 'hospital' };
+const STATUS_FLOW = ['en_route', 'arrived', 'transporting', 'handover'];
+const NEXT_LABEL = { null: 'crew.btn.go', en_route: 'crew.btn.arrive', arrived: 'crew.btn.transport', transporting: 'crew.btn.handover' };
+const NEXT_ICON = { null: 'navigation', en_route: 'map-pin', arrived: 'ambulance', transporting: 'hospital' };
+/** Browsers allow sound and vibration only after a tap: the "start shift" button unlocks both once. */
+let audio = null;
 
 // NEWS2 preview while typing (Royal College of Physicians, SpO2 scale 1). The saved score always comes from the server.
 const SCORERS = {
@@ -77,7 +79,7 @@ export function mount(root, ctx) {
   function alertNew(item) {
     try { navigator.vibrate?.([400, 150, 400, 150, 400]); } catch { /* optional */ }
     try {
-      const audio = new AudioContext();
+      audio ??= new AudioContext();
       for (const at of [0, 0.3, 0.6]) {
         const osc = audio.createOscillator();
         const gain = audio.createGain();
@@ -96,12 +98,26 @@ export function mount(root, ctx) {
 
   function idle() {
     const closed = lastClosed();
-    return h('div.card.idle',
-      h('div.icon-circle', ic('ambulance', 36)),
-      h('h2', t('crew.waiting')),
-      h('p.muted', t('crew.waiting_hint')),
-      h('span.chip.green', ic('circle-check', 14), t('crew.free')),
-      closed ? h('p.tiny.muted', t('crew.last_call', { time: new Date(closed.updatedAt).toLocaleTimeString() })) : null);
+    const recent = closed && !closed.cancelled && Date.now() - Date.parse(closed.updatedAt) < 15 * 60_000;
+    const unlock = e => {
+      audio ??= new AudioContext();
+      void audio.resume();
+      try { navigator.vibrate?.(60); } catch { /* optional */ }
+      e.currentTarget.replaceWith(h('span.chip.brand', ic('bell', 14), t('crew.shift_on')));
+    };
+    return h('div.stack',
+      recent ? h('div.card.tone-ok.stack',
+        h('div.row.nowrap', h('div.icon-circle.ok', ic('circle-check', 24)),
+          h('div.grow', h('strong', t('crew.call_done')), h('p.small', t('crew.call_done_hint'))))) : null,
+      h('div.card.idle',
+        h('div.icon-circle', ic('ambulance', 36)),
+        h('h2', t('crew.waiting')),
+        h('p.muted', t('crew.waiting_hint')),
+        h('span.chip.green', ic('circle-check', 14), t('crew.free')),
+        audio?.state === 'running' ? h('span.chip.brand', ic('bell', 14), t('crew.shift_on'))
+          : h('div.stack.tight', h('button.btn.primary.big.block', { type: 'button', onclick: unlock }, ic('bell', 20), t('crew.start_shift')),
+            h('p.tiny.muted', t('crew.start_shift_hint'))),
+        closed ? h('p.tiny.muted', t('crew.last_call', { time: new Date(closed.updatedAt).toLocaleTimeString() })) : null));
   }
 
   function callHeader(item) {
@@ -109,24 +125,25 @@ export function mount(root, ctx) {
     return h(fresh ? 'div.alert-card' : 'div.card.stack',
       h('div.row.between', priorityBadge(item.priority),
         h(fresh ? 'span.chip' : 'span.timer', { dataset: { since: item.createdAt } }, since(item.createdAt))),
-      h('h2', fresh ? t('crew.new_call') : item.category ? t(`category.${item.category}`) : t('crew.on_call')),
-      isMedic && item.triageReason ? h('p.small', item.triageReason) : null,
-      isMedic && caseBadges(item).length ? h('div.row.tight', ...caseBadges(item)) : null,
-      !isMedic ? h('p.small', { style: { opacity: fresh ? 0.92 : 1 } }, t('crew.driver_privacy')) : null);
+      h('h2', fresh ? t('crew.new_call') : t(`phase.${phaseOf(item)}`)),
+      isMedic && item.category ? h('p.small', h('strong', t(`category.${item.category}`)), item.triageReason ? ` · ${item.triageReason}` : '') : null,
+      isMedic && caseBadges(item).length ? h('div.row.tight', ...caseBadges(item)) : null);
   }
 
   function etaBlock(item) {
     const marker = own(item);
     if (!marker) return h('div.card', h('p.muted', t('crew.no_position')));
+    const toHospital = marker.heading === 'hospital';
     return h('div.card.stack',
       h('div.eta-card',
         h('div.icon-circle.ink', { style: { width: '52px', height: '52px', borderRadius: '16px' } }, ic('ambulance', 26)),
         h('div.grow',
           marker.arrived ? h('div.big', { style: { color: 'var(--ok)' } }, t('crew.on_scene'))
             : h('div.big', h('span', { dataset: { countdown: String(Date.now() + marker.etaSeconds * 1000) } }, duration(marker.etaSeconds))),
-          h('div.sub', marker.arrived ? t('crew.on_scene_hint') : `${t('common.distance_m', { m: marker.remainingM })} · ${t('label.estimate')}`))),
-      item.simulation?.running ? h('div.notice.brand', ic('route', 16), h('span.small', t('label.simulation'))) : null,
-      navLinks(item.location, t('crew.to_patient')));
+          h('div.sub', marker.arrived ? t('crew.on_scene_hint')
+            : `${toHospital ? t('crew.to_hospital') : t('crew.to_patient')} · ${t('common.distance_m', { m: marker.remainingM })}`))),
+      toHospital && item.destination ? navLinks(item.destination.location)
+        : marker.arrived ? null : navLinks(item.location));
   }
 
   function statusBlock(item) {
@@ -336,7 +353,6 @@ export function mount(root, ctx) {
       ['call', 'ambulance', t('crew.tab.call'), false],
       ['vitals', 'heart-pulse', t('crew.tab.vitals'), Boolean(item && !item.vitals)],
       ['hospital', 'hospital', t('crew.tab.hospital'), Boolean(item?.vitals && !item.hospitalId)],
-      ['history', 'file-text', t('crew.tab.history'), false],
     ];
     clear(nav, tabs.map(([key, iconName, label, dot]) => h('button', {
       type: 'button', role: 'tab', 'aria-selected': String(tab === key), disabled: !item && key !== 'call',
@@ -358,9 +374,9 @@ export function mount(root, ctx) {
     if (!isMedic || tab === 'call') {
       const showMap = Boolean(item.location);
       render([
-        ['head', [item.id, item.priority, item.category, Boolean(item.crewStatus), item.triageReason, caseBadges(item).length, session.lang], () => callHeader(item)],
+        ['head', [item.id, item.priority, item.category, phaseOf(item), Boolean(item.crewStatus), item.triageReason, caseBadges(item).length, session.lang], () => callHeader(item)],
         showMap && ['map', [item.id], () => mapWrap],
-        ['eta', [item.id, own(item) && [own(item).etaSeconds, own(item).remainingM, own(item).arrived], item.simulation?.running, session.lang], () => etaBlock(item)],
+        ['eta', [item.id, own(item) && [own(item).etaSeconds, own(item).remainingM, own(item).arrived, own(item).heading], item.destination?.hospitalId, item.simulation?.running, session.lang], () => etaBlock(item)],
         ['status', [item.id, item.crewStatus, session.lang], () => statusBlock(item)],
         !isMedic && ['destination', [item.id, item.destination, item.status, session.lang], () => destinationBlock(item)],
         isMedic && ['responders', [item.id, responderSignature(item), session.lang], () => h('div.card', cardHead(t('calls.responders'), 'users'), ...responderRows(item))],
@@ -368,12 +384,13 @@ export function mount(root, ctx) {
       ]);
       if (showMap) {
         view.invalidate();
-        drawCase(view, item, { hospitals: isMedic ? hospitals : [], focus: lastFocus !== item.id });
+        // Re-frame when the call or the leg changes (to the patient, then to the hospital).
+        const leg = `${item.id}:${own(item)?.heading ?? ''}:${Boolean(own(item)?.arrived)}`;
+        drawCase(view, item, { hospitals: isMedic ? hospitals : [], focus: lastFocus !== leg });
         if (!isMedic && item.destination) {
           view.marker('dest', 'hospital', [item.destination.location.lat, item.destination.location.lng], { kind: 'hospital', label: item.destination.label });
-          view.route('dest', 'leg2', [[item.location.lat, item.location.lng], [item.destination.location.lat, item.destination.location.lng]], { color: '#2563EB', dashArray: '2 8' });
         }
-        lastFocus = item.id;
+        lastFocus = leg;
       }
       return;
     }
@@ -390,7 +407,8 @@ export function mount(root, ctx) {
       render([['hospital', [item.id, item.hospitalId, item.status, hospitalRecs.get(item.id), hospitals.length, session.lang], () => hospitalTab(item)]]);
       return;
     }
-    render([['history', [item.id, item.history, item.hospitalId, session.lang], () => historyTab(item)]]);
+    tab = 'call';
+    renderAll();
   }
 
   function onCases(next) {

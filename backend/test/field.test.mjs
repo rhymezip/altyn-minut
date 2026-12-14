@@ -411,11 +411,25 @@ test('analytics derive counts and intervals from audit timestamps', async () => 
     assert.equal((await act('driver-1', id, 'crew-status', { status: 'flying' })).status, 400);
     assert.equal((await act('driver-1', id, 'crew-status', { status: 'en_route' })).data.crewStatus, 'en_route');
     assert.equal((await act('driver-1', id, 'crew-status', { status: 'arrived' })).status, 200);
-    assert.equal((await act('medic-1', id, 'crew-status', { status: 'handover' })).status, 200);
-    assert.equal((await view('patient-1', id)).data.crewStatus, 'handover');
+    assert.equal((await view('patient-1', id)).data.phase, 'on_scene');
     await act('medic-1', id, 'pre-alert', { hospitalId: 'hospital-1' });
     await act('hospital-1', id, 'ready');
-    assert.equal((await act('dispatcher-1', id, 'close')).status, 200);
+    assert.equal((await act('driver-1', id, 'crew-status', { status: 'transporting' })).status, 200);
+    assert.equal((await view('patient-1', id)).data.phase, 'transporting');
+    // Handing over at the hospital closes the call by itself.
+    const handed = await act('medic-1', id, 'crew-status', { status: 'handover' });
+    assert.equal(handed.status, 200);
+    assert.equal(handed.data.status, 'closed');
+    assert.equal((await view('patient-1', id)).data.phase, 'closed');
+    assert.equal((await act('dispatcher-1', id, 'close')).status, 409, 'already closed');
+    // Rating: volunteer-1 reached the patient and started CPR (10 + 5), volunteer-2 brought the AED (10 + 10).
+    const board = (await get('volunteer-1', '/api/volunteers/leaderboard')).data;
+    assert.equal(board.me.points, 215 + 15);
+    assert.equal(board.me.rank, 1);
+    assert.equal(board.entries[0].name, 'Aýna Muradowa');
+    assert.equal(board.entries.filter(entry => entry.id).length, 1, 'only the own line carries an id');
+    assert.equal((await get('volunteer-2', '/api/volunteers/leaderboard')).data.me.points, 180 + 20);
+    assert.equal((await get('patient-1', '/api/volunteers/leaderboard')).status, 403);
     assert.equal((await act('volunteer-1', id, 'debrief', { wellbeing: 'meh' })).status, 400);
     assert.equal((await act('volunteer-3', id, 'debrief', { wellbeing: 'ok' })).status, 404);
     const debrief = (await act('volunteer-1', id, 'debrief', { wellbeing: 'need_support' })).data;
@@ -427,7 +441,7 @@ test('analytics derive counts and intervals from audit timestamps', async () => 
     // Script the timeline: seconds after the call.
     const rows = (await admin.query(`SELECT seq, action, detail FROM ${schema}.audit WHERE case_id = $1 ORDER BY seq`, [id])).rows;
     const base = Date.parse('2026-12-10T09:00:00.000Z');
-    const script = { create: 0, accept: [20, 30], dispatch: 45, cpr_started: 100, aed_arrived: 150, arrived: 300, handover: 400, close: 500 };
+    const script = { create: 0, accept: [20, 30], dispatch: 45, cpr_started: 100, aed_arrived: 150, arrived: 300, transporting: 350, handover: 400, close: 500 };
     let accepts = 0;
     for (const row of rows) {
       const key = row.action === 'accept' ? 'accept' : row.detail?.status ?? row.action;

@@ -242,7 +242,7 @@ test('GET /api/map/layers is authenticated and role scoped, with ordinal volunte
     assert.equal(dispatcher.brigades.length, 5);
     assert.ok(dispatcher.brigades.every(item => item.availability === 'free' && item.availabilityLabel === 'Boş'));
     assert.deepEqual(dispatcher.brigades[0].base, dispatcher.brigades[0].position, 'a free brigade waits at its base');
-    assert.equal(dispatcher.brigades[0].label, 'Demo brigada 1');
+    assert.equal(dispatcher.brigades[0].label, 'Demo topar 1');
     assert.equal(dispatcher.hospitals.length, 3);
     assert.ok(dispatcher.hospitals.every(item => item.capabilityLabels.length === item.capabilities.length && item.loadLabel));
     assert.equal(dispatcher.aeds.length, 3);

@@ -1,7 +1,7 @@
 import { get, live, on, post, session } from '../api.js';
 import {
   callCard, cardHead, caseBadges, decisionSupport, emptyState, ic, news2Block, priorityBadge, responderRows, responderSignature,
-  sortCases, statusSteps, timeline,
+  phaseOf, sortCases, statusSteps,
 } from '../components.js';
 import { busy, clear, debounce, dialog, h, sections, since, toast } from '../dom.js';
 import { t } from '../i18n.js';
@@ -28,7 +28,6 @@ export function mount(main, ctx) {
   const known = new Set(cases.map(item => item.id));
   const fresh = new Set();
   const recommendations = new Map();
-  const audits = new Map();
   const speeds = new Map();
   const markerCounts = new Map();
 
@@ -42,8 +41,7 @@ export function mount(main, ctx) {
 
   const legend = h('div.map-legend',
     [['var(--danger)', 'map.patient'], ['var(--ink)', 'map.ambulance'], ['var(--brand)', 'map.cpr'], ['var(--amber)', 'map.aed_runner']]
-      .map(([color, key]) => h('div.item', h('span.dot', { style: { background: color } }), t(key))),
-    h('div.tiny.muted', t('label.route_estimate')));
+      .map(([color, key]) => h('div.item', h('span.dot', { style: { background: color } }), t(key))));
   const fitButton = h('button.btn.small', { type: 'button', title: t('calls.fit') }, ic('locate-fixed', 17));
 
   clear(main, h('div.ops',
@@ -126,13 +124,6 @@ export function mount(main, ctx) {
     if (item.id === selectedId) renderDetail();
   }
 
-  const loadAudit = debounce(async id => {
-    try {
-      audits.set(id, (await get(`/api/audit?caseId=${id}`)).entries);
-      if (id === selectedId) renderDetail();
-    } catch { /* optional */ }
-  }, 600);
-
   function select(id, { focus = true } = {}) {
     selectedId = id;
     fresh.delete(id);
@@ -141,7 +132,6 @@ export function mount(main, ctx) {
     if (item) {
       drawCase(view, item, { aeds: layers?.aeds ?? [], hospitals: layers?.hospitals ?? [], focus });
       void loadRecommendation(item);
-      loadAudit(id);
     }
     renderDetail();
   }
@@ -156,33 +146,27 @@ export function mount(main, ctx) {
     }
     const rec = recommendations.get(item.id);
     renderDetailSections([
-      ['head', [item.id, item.status, item.priority, item.category, item.createdAt, item.triageReason, item.triage, caseBadges(item).length, item.simulation?.running, item.worsened, session.lang],
+      ['head', [item.id, item.status, item.phase, item.priority, item.category, item.createdAt, item.triageReason, item.triage, caseBadges(item).length, item.simulation?.running, item.worsened, session.lang],
         () => header(item)],
       (item.priorityReviewSuggested || item.worsened) && ['alerts', [item.priorityReviewSuggested, item.worsenedAt, session.lang], () => alerts(item)],
-      canAct && ['action', [item.id, item.status, item.brigadeIds, item.crewStatus, rec?.key, Boolean(rec?.data), rec?.error, item.simulation, speeds.get(item.id), Boolean(layers), session.lang],
+      canAct && ['action', [item.id, item.status, item.phase, item.brigadeIds, item.crewStatus, item.hospitalId, item.hospitalEtaMinutes?.minutes, rec?.key, Boolean(rec?.data), rec?.error, item.simulation, speeds.get(item.id), Boolean(layers), session.lang],
         () => nextAction(item, rec)],
       !canAct && canSimulate && item.brigadeId && item.status !== 'closed' && ['sim', [item.id, item.simulation, session.lang], () => simulationCard(item)],
       ['responders', [item.id, responderSignature(item), item.invitations, item.status, session.lang], () => respondersCard(item)],
       item.messages && ['messages', [item.id, item.messages, item.cantSpeak, item.status, presets, session.lang], () => messagesCard(item)],
       ['clinical', [item.id, item.vitals?.news2, item.hospitalId, item.hospitalEtaMinutes, item.readinessLabels, item.status, item.medicalIdAttached, Boolean(layers), session.lang],
         () => clinicalCard(item)],
-      canAct && item.status !== 'closed' && ['more', [item.id, item.priority, item.status, session.lang], () => moreActions(item)],
-      ['timeline', [item.id, audits.get(item.id)?.length, session.lang], () => timelineCard(item)],
+      canAct && item.status !== 'closed' && ['more', [item.id, item.priority, item.status, item.phase, session.lang], () => moreActions(item)],
     ]);
   }
 
   function header(item) {
-    const answers = item.triage ?? {};
     return h('div.card.case-head',
       h('div.line', priorityBadge(item.priority), h('h2.grow', t(`category.${item.category}`)),
         item.status === 'closed' ? h('span.chip', t('status.closed')) : h('span.timer', { dataset: { since: item.createdAt } }, since(item.createdAt))),
       caseBadges(item).length ? h('div.line', ...caseBadges(item)) : null,
-      statusSteps(item.status),
+      statusSteps(item),
       item.triageReason ? h('p.small', item.triageReason) : null,
-      item.triage ? h('div.row.tight',
-        h('span.chip', `${t('triage.conscious')}: ${t(`answer.${answers.conscious ?? 'unknown'}`)}`),
-        h('span.chip', `${t('triage.breathing')}: ${t(`breathing.${answers.breathing ?? 'unknown'}`)}`),
-        h('span.chip', `${t('triage.red_flag')}: ${t(`answer.${answers.redFlag ?? 'unknown'}`)}`)) : null,
       item.createdOffline ? h('p.tiny.muted', t('calls.created_offline', { time: new Date(item.createdOffline).toLocaleTimeString() })) : null);
   }
 
@@ -194,17 +178,6 @@ export function mount(main, ctx) {
 
   /** The one thing to do next for this call. */
   function nextAction(item, rec) {
-    if (item.status === 'ready') {
-      return h('div.card.tone-ok.stack',
-        h('div.row', h('div.icon-circle.ok', ic('circle-check', 22)), h('div.grow', h('strong', t('calls.ready_title')), h('p.small', t('calls.ready_text')))),
-        h('button.btn.ok.big.block', {
-          type: 'button',
-          onclick: e => busy(e.currentTarget, async () => {
-            await post(`/api/cases/${item.id}/close`);
-            toast(t('calls.closed_toast'), 'ok');
-          }),
-        }, ic('check', 20), t('calls.close')));
-    }
     if (item.status === 'closed') return null;
     const dispatched = item.brigadeIds ?? [];
     if (dispatched.length === 0) {
@@ -230,14 +203,15 @@ export function mount(main, ctx) {
     }
     const brigades = dispatched.map((id, index) => h('div.row.nowrap',
       h('div.icon-circle.ink', { style: { width: '36px', height: '36px', borderRadius: '12px' } }, ic('ambulance', 18)),
-      h('div.grow', h('strong', brigadeLabel(id)), h('div.tiny.muted', index === 0 ? t('calls.primary_sent') : t('calls.second_sent'))),
-      index === 0 && item.crewStatus ? h('span.chip.brand', t(`crew.${item.crewStatus}`)) : null));
-    const second = rec?.data && dispatched.length < 2 && !item.crewStatus
-      ? h('details.more', h('summary', ic('chevron-right', 16), rec.data.dualDispatch?.suggested ? t('calls.dual_suggested') : t('calls.add_second')),
-        h('div.stack.tight', { style: { marginTop: '10px' } }, rec.data.options.map(option => brigadeOption(item, option, t('calls.send_second')))))
-      : null;
-    return h('div.card.stack', cardHead(t('calls.dispatch_done'), 'ambulance'), ...brigades,
-      canSimulate ? simulationRow(item) : null, second);
+      h('div.grow', h('strong', brigadeLabel(id)),
+        h('div.tiny', { style: { color: 'var(--brand-2)', fontWeight: 800 } }, index === 0 ? t(`phase.${phaseOf(item)}`) : t('calls.second_sent')))));
+    const phase = phaseOf(item);
+    const hospital = layers?.hospitals.find(entry => entry.id === item.hospitalId);
+    const note = phase === 'transporting'
+      ? h('div.notice.brand', ic('hospital', 18), h('span', t('calls.transport_note', { hospital: hospital?.label ?? '', min: item.hospitalEtaMinutes?.minutes ?? '—' })))
+      : phase === 'on_scene' ? h('div.notice', ic('stethoscope', 18), h('span', t('calls.on_scene_note'))) : null;
+    return h('div.card.stack', cardHead(t('calls.dispatch_done'), 'ambulance'), ...brigades, note,
+      canSimulate ? simulationRow(item) : null);
   }
 
   function brigadeOption(item, option, label) {
@@ -325,14 +299,17 @@ export function mount(main, ctx) {
   }
 
   function moreActions(item) {
+    const closable = item.status === 'ready' || ['on_scene', 'transporting'].includes(phaseOf(item));
     return h('div.row', { style: { justifyContent: 'center' } },
+      closable ? h('button.btn.small', {
+        type: 'button',
+        onclick: e => busy(e.currentTarget, async () => {
+          await post(`/api/cases/${item.id}/close`);
+          toast(t('calls.closed_toast'), 'ok');
+        }),
+      }, ic('check', 16), t('calls.close')) : null,
       h('button.btn.small', { type: 'button', onclick: () => overridePriority(item) }, ic('square-pen', 16), t('calls.override')),
       h('button.btn.small', { type: 'button', style: { color: 'var(--danger)' }, onclick: () => cancelCase(item) }, ic('ban', 16), t('calls.cancel')));
-  }
-
-  function timelineCard(item) {
-    return h('details.card.more', h('summary', ic('chevron-right', 16), ic('history', 16), t('calls.timeline')),
-      h('div', { style: { marginTop: '12px' } }, timeline(audits.get(item.id))));
   }
 
   async function overridePriority(item) {
@@ -387,7 +364,6 @@ export function mount(main, ctx) {
     drawCase(view, item, { aeds: layers?.aeds ?? [], hospitals: layers?.hospitals ?? [], focus: selectedId !== previous || grew });
     if (item) {
       void loadRecommendation(item);
-      loadAudit(item.id);
     }
     renderDetail();
   }

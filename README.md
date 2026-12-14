@@ -63,6 +63,16 @@ Sahne akışını baştan sona Türkmence prova etmek için API çalışırken `
 
 Başlangıçta backend, PostgreSQL şema geçişlerini uygular ve demo kaynaklarını hazırlar. Şema geçişlerini ayrı çalıştırmak için build sonrasında `npm run migrate` kullanın. Backend testlerini `backend/` dizininde `npm test` ile çalıştırın. Testler kendi PostgreSQL şemasını oluşturur ve sonunda kaldırır. Bir test, `docs/openapi.json` sözleşmesini canlı yanıtlara karşı denetler. Ayrı bir test veritabanı için `TEST_DATABASE_URL` tanımlayın. Demo hesabı ve servis yapılandırması [API rehberinde](docs/API.md) listelenir.
 
+## Tek komutla çalıştırma
+
+```bash
+npm start                  # PostgreSQL + backend (ağda) + Expo; linkler ve QR kodlar terminalde
+npm start -- --no-mobile   # yalnız backend ve web panel
+npm start -- --clear       # Expo önbelleği temiz
+```
+
+Runner Docker kullanmaz: PostgreSQL kapalıysa `backend/pgdata` ile kendisi açar, backend'i derleyip `0.0.0.0:3001`'de başlatır, Expo'yu dizüstünün Wi-Fi adresine bağlı başlatır (`EXPO_PUBLIC_API_URL`). Sonunda web panelin yerel ve ağ adresini, telefon için QR kodu, Expo Go QR kodunu ve demo hesaplarını yazar. Ctrl+C yalnız kendi başlattıklarını sırayla kapatır.
+
 ## Web panel
 
 Backend çalışırken tarayıcıda `http://127.0.0.1:3001/` (ağdan `http://<dizüstü-ip>:3001/`) açın. Panel `frontend/` klasöründedir, derleme gerektirmez ve backend tarafından sunulur; CDN veya dış yazı tipi kullanmadığı için internetsiz sahne ağında da çalışır. Harita döşemeleri backend'in önbelleğinden gelir: provada bir kez görüntülenen bölge `backend/data/tiles/` altında kalır ve sahnede internet olmasa da keskin açılır (hiç görülmemiş bölgede işaretçiler ve rotalar düz zeminde çizilir).
